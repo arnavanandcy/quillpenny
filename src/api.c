@@ -384,6 +384,7 @@ void api(const char *path, const char *method, const char *body) {
         int rc = sqlite3_step(q);
         sqlite3_finalize(q);
         if (rc != SQLITE_DONE) {
+            fprintf(stderr, "SQLite: insert failed (%d): %s\n", rc, sqlite3_errmsg(db));
             error("Transaction could not be saved to the database.");
             return;
         }

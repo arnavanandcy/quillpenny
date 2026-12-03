@@ -23,7 +23,7 @@ int db_open_thread(void) {
         }
         return 0;
     }
-    sqlite3_busy_timeout(db, 3500);
+    sqlite3_busy_timeout(db, 15000); /* writers queue behind each other; a slow disk must not turn a short wait into an error */
     sqlite3_exec(db, "PRAGMA foreign_keys=ON", NULL, NULL, NULL);
     return 1;
 }
