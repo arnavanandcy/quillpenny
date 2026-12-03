@@ -1,0 +1,6 @@
+Account Statement                                           Closing Balance  Rs. 1,250.00
+Txn Date       Description                     Amount          Balance
+15-Nov-2026    Amazon Pay Order 7781           899.00 Dr       1,250.00 Cr
+12-Nov-2026    Salary Credit ACME LTD          2,000.00 Cr     2,149.00 Cr
+10-Nov-2026    To Rahul Sharma                 100.00 Dr       149.00 Cr
+08-Nov-2026    Opening deposit                 249.00 Cr       249.00 Cr

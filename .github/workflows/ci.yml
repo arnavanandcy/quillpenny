@@ -1,0 +1,151 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+# Test lists live in one place per job. Every Python test starts the real server on its own port and database.
+env:
+  CORE_TESTS: >-
+    tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_consistency.py
+    tests/test_v62_budget_refresh.py tests/test_v76_bulk.py tests/test_v77_context.py tests/test_v78_famx.py
+    tests/test_v79_jobs.py tests/test_v79_scale.py tests/test_concurrency.py tests/test_v7_ai_mock.py
+    tests/test_v791_lifecycle.py tests/test_ai_settings.py tests/test_ai_compat.py tests/test_ai_launcher.py
+    tests/test_security.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/fuzz_http.py
+  PDF_TESTS: tests/test_v74_pdf_endpoint.py tests/test_v75_pdf_import.py
+
+jobs:
+  linux:
+    name: Linux (build, API tests, Node tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab
+      - name: Build
+        run: make
+      - name: Python tests
+        run: |
+          for t in $CORE_TESTS $PDF_TESTS; do echo "== $t"; python3 "$t" || exit 1; done
+      - name: Node tests
+        run: |
+          node tests/test_frontend_projections.js
+          node tests/test_pdf_text.js samples/TEST_TEXT_STATEMENT.pdf
+
+  macos:
+    name: macOS (build, API tests)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          brew install poppler
+          python3 -m pip install --break-system-packages reportlab
+      - name: Build
+        run: make
+      - name: Python tests
+        run: |
+          for t in $CORE_TESTS $PDF_TESTS; do echo "== $t"; python3 "$t" || exit 1; done
+
+  windows:
+    name: Windows (MinGW build, API tests)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test dependencies
+        run: pip install reportlab
+      - name: Build (same command as START_QUILLPENNY.bat, with the Windows SQLite bridge)
+        run: |
+          gcc -std=c11 -O2 -Wall -Wextra -Ivendor src/*.c vendor/winsqlite3_bridge.c -o quillpenny-server.exe -lws2_32
+          ls -la quillpenny-server.exe
+      - name: Python tests (those that do not need Poppler, a shell or POSIX process tools)
+        run: |
+          for t in tests/check_windows_bridge.py tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_consistency.py \
+                   tests/test_v62_budget_refresh.py tests/test_v76_bulk.py tests/test_v78_famx.py \
+                   tests/test_concurrency.py tests/test_security.py tests/test_sha512.py tests/test_migration.py tests/test_version.py; do
+            echo "== $t"; python "$t" || exit 1
+          done
+
+  browser:
+    name: Browser tests (Playwright, Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab
+          pip install playwright
+          playwright install --with-deps chromium
+      - name: Build
+        run: make
+      - name: Browser tests
+        run: |
+          for t in tests/test_v62_browser.py tests/test_browser_consistency.py tests/test_v79_browser.py \
+                   tests/test_ai_selftest_browser.py tests/test_v795_review_drafts.py; do
+            echo "== $t"; python3 "$t" || exit 1
+          done
+
+  sanitizers:
+    name: AddressSanitizer + UBSan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab
+      - name: C unit and fuzz tests
+        run: make check-c
+      - name: Build the server with sanitizers
+        run: make sanitize
+      - name: API tests and HTTP fuzz against the sanitizer build
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: |
+          for t in tests/smoke_test.py tests/test_edit_and_batch.py tests/test_v76_bulk.py tests/test_v78_famx.py \
+                   tests/test_v79_jobs.py tests/test_v7_ai_mock.py tests/test_concurrency.py tests/test_security.py \
+                   tests/test_migration.py tests/fuzz_http.py; do
+            echo "== $t"; python3 "$t" || exit 1
+          done
+
+  threads:
+    name: ThreadSanitizer (data races)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab
+      - name: Build the server with ThreadSanitizer
+        run: make tsan
+      - name: Concurrency and job tests (any race report fails the run)
+        env:
+          TSAN_OPTIONS: halt_on_error=1 exitcode=66
+        run: |
+          for t in tests/test_concurrency.py tests/test_v79_jobs.py tests/test_v7_ai_mock.py tests/test_ai_settings.py \
+                   tests/test_v791_lifecycle.py; do
+            echo "== $t"; python3 "$t" || exit 1
+          done
+
+  lint:
+    name: Lint (clang-format, clang-tidy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang-format clang-tidy libsqlite3-dev
+      - name: clang-format (style is in .clang-format)
+        run: clang-format --dry-run --Werror src/*.c src/*.h
+      - name: clang-tidy (checks are in .clang-tidy)
+        run: clang-tidy src/*.c -- -std=c11 -Ivendor

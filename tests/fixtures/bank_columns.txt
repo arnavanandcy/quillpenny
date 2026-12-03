@@ -1,0 +1,15 @@
+                    SAMPLE BANK LTD                           Statement of Account
+Account Number : XXXXXX1234                       Statement period 01/10/2026 to 31/10/2026
+
+Opening Balance        Total Withdrawals      Total Deposits        Closing Balance
+50,000.00              2,350.00               60,000.00             1,07,650.00
+
+Date        Narration                              Chq./Ref.No.      Withdrawal Amt.    Deposit Amt.     Closing Balance
+01/10/26    UPI-SWIGGY-PAYMENT-412345678901                          350.00                              49,650.00
+02/10/26    NEFT CR-ACME PAYROLL OCT SALARY        N2810261234                           60,000.00        1,09,650.00
+            BANGALORE
+03/10/26    ATM WDL SAMPLE ATM MG ROAD                               1,500.00                             1,08,150.00
+04/10/26    SMS ALERT CHARGES                                        500.00                               1,07,650.00
+Page 1 of 2
+Date        Narration                              Chq./Ref.No.      Withdrawal Amt.    Deposit Amt.     Closing Balance
+Page 2 of 2

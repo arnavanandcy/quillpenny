@@ -1,0 +1,26 @@
+-- Migration fixture "v7_5": a database as written by that release (synthetic data only).
+CREATE TABLE budgets(id INTEGER PRIMARY KEY,month TEXT NOT NULL,category TEXT NOT NULL,limit_minor INTEGER NOT NULL,UNIQUE(month,category));
+CREATE TABLE categories(id INTEGER PRIMARY KEY,name TEXT UNIQUE NOT NULL);
+INSERT INTO "categories" VALUES(1,'Food');
+INSERT INTO "categories" VALUES(2,'Travel');
+INSERT INTO "categories" VALUES(3,'Shopping');
+INSERT INTO "categories" VALUES(4,'Bills');
+INSERT INTO "categories" VALUES(5,'Entertainment');
+INSERT INTO "categories" VALUES(6,'Education');
+INSERT INTO "categories" VALUES(7,'Health');
+INSERT INTO "categories" VALUES(8,'Other');
+CREATE TABLE import_batches(id INTEGER PRIMARY KEY,source TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,imported INTEGER NOT NULL DEFAULT 0,pending INTEGER NOT NULL DEFAULT 0,duplicates INTEGER NOT NULL DEFAULT 0);
+INSERT INTO "import_batches" VALUES(1,'google_pay','2026-11-23 01:31:12',0,0,0);
+CREATE TABLE import_exceptions(id INTEGER PRIMARY KEY,batch_id INTEGER NOT NULL REFERENCES import_batches(id),external_id TEXT NOT NULL,date TEXT NOT NULL,description TEXT NOT NULL,amount_minor INTEGER NOT NULL,kind TEXT NOT NULL,category TEXT NOT NULL,source_page INTEGER NOT NULL,reason TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',UNIQUE(external_id));
+CREATE TABLE import_links(transaction_id INTEGER UNIQUE NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,batch_id INTEGER NOT NULL REFERENCES import_batches(id),provider TEXT NOT NULL,external_id TEXT NOT NULL,original_date TEXT NOT NULL,original_amount INTEGER NOT NULL,original_description TEXT NOT NULL,original_type TEXT NOT NULL,original_category TEXT NOT NULL,UNIQUE(provider,external_id));
+CREATE TABLE profile(id INTEGER PRIMARY KEY CHECK(id=1),nickname TEXT NOT NULL,currency TEXT NOT NULL DEFAULT 'INR');
+INSERT INTO "profile" VALUES(1,'Legacy','INR');
+CREATE TABLE reports(id INTEGER PRIMARY KEY,period TEXT,body TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE rules(id INTEGER PRIMARY KEY,keyword TEXT NOT NULL,category TEXT NOT NULL);
+CREATE TABLE transactions(id INTEGER PRIMARY KEY, date TEXT NOT NULL,description TEXT NOT NULL,type TEXT NOT NULL,amount_minor INTEGER NOT NULL,category TEXT NOT NULL DEFAULT 'Other',notes TEXT NOT NULL DEFAULT '',source TEXT NOT NULL DEFAULT 'manual',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+INSERT INTO "transactions" VALUES(1,'2026-06-01','Salary','income',5000000,'Other','','manual','2026-11-23 01:31:12');
+INSERT INTO "transactions" VALUES(2,'2026-06-02','Groceries','expense',123450,'Food','','manual','2026-11-23 01:31:12');
+INSERT INTO "transactions" VALUES(3,'2026-06-03','Sample Cafe','expense',7500,'Food','','google_pay','2026-11-23 01:31:12');
+CREATE INDEX idx_tx_date ON transactions(date);
+CREATE INDEX idx_tx_category ON transactions(category);
+PRAGMA user_version=0;

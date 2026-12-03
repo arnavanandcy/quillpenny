@@ -1,0 +1,5 @@
+Date         Description                                   Amount
+10/27/2026   WHOLE FOODS MARKET #123                       -86.42
+10/28/2026   PAYROLL DEPOSIT ACME                          +2,500.00
+10/29/2026   NETFLIX.COM                                   -15.49
+10/30/2026   ZELLE FROM JOHN                               200.00

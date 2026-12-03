@@ -1,0 +1,8 @@
+Fictional Student Bank Statement - October 2026
+Date       Description                  Debit INR    Credit INR
+2026-10-06 Campus canteen lunch          175.00
+2026-10-07 Student allowance                         5000.00
+2026-10-08 Metro travel card             220.00
+2026-10-09 Grocery shopping              349.50
+2026-10-10 Freelance design project                  1500.00
+All data is fictional. Opening balance and closing balance are not transactions.

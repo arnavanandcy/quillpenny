@@ -1,0 +1,105 @@
+name: Release
+# Push a tag such as v1.0.0 (it must equal the VERSION file) to build portable packages for every system,
+# write SHA-256 and SHA-512 checksums, and publish a draft GitHub release. See docs/RELEASING.md.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:        # dry run: builds and checksums every package, publishes nothing
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version=$(cat VERSION)
+          [ "${GITHUB_REF_TYPE}" = "tag" ] || { echo "Manual run: building packages only (no release)."; echo "version=$version" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ "v$version" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} does not match VERSION $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { label: linux-x86_64,  os: ubuntu-latest }
+          - { label: macos-arm64,   os: macos-latest }
+          - { label: macos-x86_64,  os: macos-15-intel }
+          - { label: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies (Linux)
+        if: startsWith(matrix.os, 'ubuntu')
+        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev
+      - name: Build (Linux, macOS)
+        if: ${{ !startsWith(matrix.os, 'windows') }}
+        run: make
+      - name: Build (Windows, MinGW with the Windows SQLite bridge)
+        if: startsWith(matrix.os, 'windows')
+        shell: bash
+        run: gcc -std=c11 -O2 -Ivendor src/*.c vendor/winsqlite3_bridge.c -o quillpenny-server.exe -lws2_32
+      - name: Smoke test the build
+        shell: bash
+        run: |
+          exe=./quillpenny-server; [ -f quillpenny-server.exe ] && exe=./quillpenny-server.exe
+          mkdir -p smoke
+          "$exe" . smoke/ledger.db 18990 > smoke/out.txt 2>&1 &
+          pid=$!
+          sleep 3
+          curl -fsS http://127.0.0.1:18990/api/health | tee smoke/health.json
+          grep -q "\"version\":\"$(cat VERSION)\"" smoke/health.json
+          kill $pid || true
+      - name: Package
+        shell: bash
+        run: |
+          bin=quillpenny-server; [ -f quillpenny-server.exe ] && bin=quillpenny-server.exe
+          sh tools/package.sh ${{ matrix.label }} "$bin" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.label }}
+          path: dist/quillpenny-*
+          if-no-files-found: error
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: package-*
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum quillpenny-* > SHA256SUMS
+          sha512sum quillpenny-* > SHA512SUMS
+          cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v1
+        if: github.ref_type == 'tag'
+        with:
+          subject-path: 'dist/quillpenny-*'
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" --draft \
+            --title "Quillpenny ${{ needs.check.outputs.version }}" \
+            --notes "Portable packages for Windows, Linux and macOS. Verify a download with SHA256SUMS or SHA512SUMS (docs/UPGRADING.md). Changes: CHANGELOG.md."
+      - name: Keep the checksummed packages from a manual run
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-run-release-files
+          path: dist/*

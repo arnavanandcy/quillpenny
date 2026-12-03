@@ -1,0 +1,35 @@
+# build output
+quillpenny-server
+quillpenny-server.exe
+*.o
+*.obj
+
+# runtime data (never commit personal data)
+data/*
+!data/.gitkeep
+logs/*
+!logs/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# downloaded or user-supplied runtime files
+runtime/*
+!runtime/.gitkeep
+!runtime/README.txt
+models/*
+!models/.gitkeep
+!models/README.txt
+
+# editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+node_modules/
+
+# test output
+docs/V6_1_BROWSER_VERIFICATION.png

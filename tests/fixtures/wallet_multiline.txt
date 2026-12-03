@@ -1,0 +1,18 @@
+Transaction History
+Oct 27, 2026
+10:18 PM
+Paid to Sample Coffee Shop
+Transaction ID T2610271018123456
+DEBIT ₹120.00
+
+Oct 28, 2026
+09:02 AM
+Received from Test Friend
+Transaction ID T2610280902654321
+CREDIT ₹500.00
+
+Oct 29, 2026
+06:40 PM
+Paid to Swiggy Order
+Transaction ID T2610291840999999
+DEBIT ₹349.50

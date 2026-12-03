@@ -1,0 +1,13 @@
+# Quillpenny C style. ColumnLimit 0: the formatter fixes spacing and indentation but never re-wraps a line.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 0
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: true
+BreakBeforeBraces: Attach
+SortIncludes: Never
+DerivePointerAlignment: false
+PointerAlignment: Right

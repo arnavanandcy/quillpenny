@@ -1,0 +1,2 @@
+const fs=require('fs');const assert=require('assert');const {extractPdfText}=require('../web/pdf_text.js');
+(async()=>{const file=process.argv[2];if(!file)throw Error('Pass a text-based PDF path');const text=await extractPdfText(fs.readFileSync(file));assert(text.includes('Grocery shopping'));assert(text.includes('15000.00'));console.log('PASS: offline text PDF extraction, ASCII85 + Flate streams');})().catch(e=>{console.error(e);process.exit(1)});
