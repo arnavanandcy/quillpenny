@@ -18,7 +18,9 @@ if exist "quillpenny-server.exe" del /q "quillpenny-server.exe"
     exit /b 1
   )
   echo [QUILLPENNY] Compiling native C backend...
-  gcc -std=c11 -O2 -Ivendor src\main.c src\platform.c src\config.c src\util.c src\jsonfield.c src\db.c src\response.c src\sha512.c src\gpay.c src\parse.c src\ai.c src\ai_jobs.c src\store.c src\jobs.c src\life.c src\pdf.c src\api.c src\http.c vendor\winsqlite3_bridge.c -o quillpenny-server.exe -lws2_32
+  set "SRCS="
+  for %%f in (src\*.c) do call set "SRCS=%%SRCS%% %%f"
+  call gcc -std=c11 -O2 -Ivendor %%SRCS%% vendor\winsqlite3_bridge.c -o quillpenny-server.exe -lws2_32
   if errorlevel 1 (
     echo [ERROR] Native C compilation failed. See errors above.
     pause
