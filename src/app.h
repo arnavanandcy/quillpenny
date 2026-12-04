@@ -7,6 +7,7 @@
 #include "jsonfield.h"
 #include "db.h"
 #include "response.h"
+#include "prefs.h"
 #include "sha512.h"
 #include "gpay.h"
 #include "parse.h"

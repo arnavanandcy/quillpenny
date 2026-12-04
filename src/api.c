@@ -6,6 +6,7 @@ void api(const char *path, const char *method, const char *body) {
     response[0] = 0;
     sqlite3_stmt *q = NULL;
     char a[8192], b[8192], c[8192], d[8192], e[8192], f[8192];
+    if (prefs_api(path, method, body)) return;
     if ((!strcmp(path, "/api/gpay/page") || !strcmp(path, "/api/import/page")) && !strcmp(method, "POST")) {
         uni_page_api(body);
         return;
@@ -315,7 +316,8 @@ void api(const char *path, const char *method, const char *body) {
         sqlite3_prepare_v2(db, "SELECT nickname,currency FROM profile WHERE id=1", -1, &q, 0);
         if (sqlite3_step(q) == SQLITE_ROW) {
             esc((const char *)sqlite3_column_text(q, 0), a, sizeof a);
-            snprintf(response, sizeof response, "{\"exists\":true,\"nickname\":\"%s\",\"currency\":\"INR\"}", a);
+            prefs_get("currency", b, sizeof b);
+            snprintf(response, sizeof response, "{\"exists\":true,\"nickname\":\"%s\",\"currency\":\"%s\"}", a, b);
         } else strcpy(response, "{\"exists\":false}");
         rp = strlen(response);
         sqlite3_finalize(q);
