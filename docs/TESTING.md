@@ -12,7 +12,7 @@ for t in tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_
          tests/test_v76_bulk.py tests/test_v77_context.py tests/test_v78_famx.py \
          tests/test_v79_jobs.py tests/test_v79_scale.py tests/test_concurrency.py tests/test_v7_ai_mock.py \
          tests/test_v791_lifecycle.py tests/test_ai_settings.py tests/test_ai_compat.py tests/test_ai_launcher.py tests/test_security.py tests/test_prefs.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/check_windows_bridge.py; do python3 $t || echo "FAILED: $t"; done
-node tests/test_frontend_projections.js
+node tests/test_frontend_projections.js && node tests/test_money.js
 ```
 
 ## Security and sanitizer checks

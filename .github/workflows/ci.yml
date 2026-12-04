@@ -30,6 +30,7 @@ jobs:
       - name: Node tests
         run: |
           node tests/test_frontend_projections.js
+          node tests/test_money.js
           node tests/test_pdf_text.js samples/TEST_TEXT_STATEMENT.pdf
 
   macos:
