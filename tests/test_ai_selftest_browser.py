@@ -23,7 +23,7 @@ with S(('127.0.0.1',18783),M) as m,tempfile.TemporaryDirectory() as d:
   def post(path,data):urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:18784'+path,data=json.dumps(data).encode(),method='POST',headers={'X-Quillpenny-Token':tok,'Content-Type':'application/json'}))
   post('/api/profile',{'nickname':'Demo'});post('/api/ai/settings',{'host':'127.0.0.1','port':'18783','context':'8192','token_scale':'1'})
   with sync_playwright() as pw:
-   b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);pg=b.new_page(viewport={'width':1400,'height':1000})
+   b=pw.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':1400,'height':1000})
    pg.goto('http://127.0.0.1:18784/?token='+tok);pg.keyboard.press('Escape');pg.wait_for_timeout(1200)
    pg.locator('.navbtn[data-page="settings"]').click();pg.wait_for_selector('#aiTest')
    for key,expect in (('good','Self-test passed'),('wrong','got the date or amount wrong'),('prose','required JSON format')):

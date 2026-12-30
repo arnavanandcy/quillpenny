@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as d:
   api('/api/transactions','POST',{'date':'2026-11-01','description':'Previous pharmacy purchase','type':'expense','category':'Health','amount':'11000.00'})
   api('/api/budgets','POST',{'month':'2026-11','category':'Health','amount':'1234.00'})
   with sync_playwright() as pw:
-   browser=pw.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+   browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1440,'height':900})
    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto('http://127.0.0.1:18781/?token='+token);page.wait_for_selector('text=Hello, BrowserQA.')

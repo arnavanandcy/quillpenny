@@ -295,6 +295,15 @@ void api(const char *path, const char *method, const char *body, size_t len) {
         add("{\"ok\":true,\"backend\":\"C11\",\"database\":\"SQLite\",\"version\":\"" QP_VERSION "\"}");
         return;
     }
+    if (!strcmp(path, "/api/demo/remove") && !strcmp(method, "POST")) {
+        if (!execsql("DELETE FROM transactions WHERE source='csv' AND notes='Fictional demonstration data'")) {
+            error("The sample data could not be removed.");
+            return;
+        }
+        snprintf(response, sizeof response, "{\"ok\":true,\"removed\":%d}", sqlite3_changes(db));
+        rp = strlen(response);
+        return;
+    }
     if (!strcmp(path, "/api/profile")) {
         if (!strcmp(method, "POST")) {
             field(body, "nickname", a, sizeof a);

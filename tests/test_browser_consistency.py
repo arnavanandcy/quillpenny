@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as d:
   req('/api/import/batch','POST',{'records':[{'date':'2026-11-20','description':'Future CSV','type':'expense','category':'Food','amount':'200.00'}]})
   req('/api/transactions','POST',{'date':'2026-11-06','description':'Manual electricity bill','type':'expense','category':'Bills','amount':'8000.00'})
   with sync_playwright() as pw:
-   browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
+   browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1440,'height':900})
    errs=[];page.on('pageerror',lambda e:errs.append(str(e)))
    page.goto('http://127.0.0.1:18770/?token='+token)

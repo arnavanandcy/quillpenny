@@ -93,7 +93,7 @@ jobs:
       - name: Browser tests
         run: |
           for t in tests/test_v62_browser.py tests/test_browser_consistency.py tests/test_v79_browser.py \
-                   tests/test_ai_selftest_browser.py tests/test_v795_review_drafts.py; do
+                   tests/test_ai_selftest_browser.py tests/test_v795_review_drafts.py tests/test_ui_browser.py tests/test_i18n_browser.py; do
             echo "== $t"; python3 "$t" || exit 1
           done
 

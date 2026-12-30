@@ -250,7 +250,7 @@ static void uni_ai_state_message(char *out, size_t cap) {
         if (!strcmp(st, "failed")) snprintf(out, cap, "%s", msg);
     }
 }
-static void uni_ai_start_runtime(void) {
+static int uni_ai_start_runtime(void) {
     if (!ai_is_local()) return;
     char sp[1200];
     snprintf(sp, sizeof sp, "%s/logs/ai-state.json", root);
@@ -268,9 +268,11 @@ static void uni_ai_start_runtime(void) {
     if (CreateProcessA(NULL, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        return 1;
     }
+    return 0;
 #else
-    ai_spawn_local();
+    return ai_spawn_local();
 #endif
 }
 /* Make sure the model is serving. Returns 1 when ready. Cancellable; never blocks forever. */
@@ -290,7 +292,10 @@ static int uni_ai_ensure(sqlite3 *c, long long job, int wait_seconds) {
         job_warn(c, job, w);
         return 0;
     }
-    uni_ai_start_runtime();
+    if (!uni_ai_start_runtime()) {
+        job_warn(c, job, "The offline AI is not installed, so categories come from the built-in rules only.");
+        return 0;
+    }
     for (int s = 0; s < wait_seconds; s += 2) {
         if (job_cancelled(c, job)) return 0;
         char msg[200];

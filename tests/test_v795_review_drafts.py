@@ -13,7 +13,7 @@ try:
         time.sleep(.5)
         if [x for x in call('/api/job/list')['jobs'] if x['id']==j][0]['state']=='completed':break
     with sync_playwright() as pw:
-        b=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);pg=b.new_page(viewport={'width':1440,'height':900})
+        b=pw.chromium.launch(args=['--no-sandbox']);pg=b.new_page(viewport={'width':1440,'height':900})
         errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.goto('http://127.0.0.1:18798/?token='+tok);pg.click('[data-page=import]');pg.click('#reviewGpay');pg.wait_for_selector('tr[data-gpay]')
         rows=pg.locator('tr[data-gpay]');n=rows.count();assert n>=3,n
