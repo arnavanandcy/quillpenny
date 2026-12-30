@@ -29,5 +29,7 @@ function moneyToNumber(text){
   if(m.decimal&&m.decimal!=='.')s=s.split(m.decimal).join('.');
   return Number(s.replace(/[^0-9.]/g,''));
 }
+/* Large figures shrink to fit their card: the style carries the number of characters (see .value in style.css). */
+function big(text){return 'style="--n:'+String(text).length+'"'}
 function fmtNumber(n){return moneyFormatter().format(wholeCurrency()?Math.round(n):n)}
 if(typeof module!=='undefined')module.exports={fullLocale,fmt,moneyParts,moneyToNumber,fmtNumber,setPrefs:o=>{Object.assign(prefs,o)}};

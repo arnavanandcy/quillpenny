@@ -15,15 +15,16 @@ English text is written directly in the code. Each other language is one file, `
 
 ## Improve a translation
 
-Edit the file, reload the page, and check the screen. The Hindi file is a first version, so corrections from native speakers are very welcome.
+Edit the file, reload the page, and check the screen. All translations are first versions, so corrections from native speakers are very welcome. The Hindi file covers every message; the others leave some rare error messages in English.
 
 ## Add a language
 
-1. Copy `web/lang/hi.json` to `web/lang/<code>.json` and translate the values.
+1. Copy `web/lang/es.json` to `web/lang/<code>.json` and translate the values.
 2. Add the code and the language's own name to `I18N_LANGS` in `web/i18n.js`.
 3. Add the code to `langs` in `src/prefs.c`.
-4. Rebuild, choose the language in Settings, and walk through every page.
+4. For a right-to-left language, extend the `dir` line in `setLanguage()`.
+5. Rebuild, run `python3 tests/test_i18n_browser.py <code>`, choose the language in Settings, and look at every page.
 
 ## Add text to the app
 
-Write it in English, then add it to `hi.json`. `python3 tests/test_i18n_browser.py` walks through the app in Hindi and fails when something is missing; `--list` prints the missing texts. For text in a `confirm()` box, use `tr('…')`.
+Write it in English, then add it to every file in `web/lang/`. `python3 tests/test_i18n_browser.py` walks through the app in each language and fails when something is missing; `--list` prints the missing texts. For text in a `confirm()` box, use `tr('…')`.

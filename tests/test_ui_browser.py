@@ -70,6 +70,14 @@ with Server(18804) as s,sync_playwright() as pw:
  for p in ('overview','ledger','import','insights','budgets','accounts','settings'):
   pg.click(f'.navbtn[data-page={p}]');pg.wait_for_timeout(100);w=pg.evaluate("[document.documentElement.scrollWidth,document.querySelector('#main').scrollWidth-document.querySelector('#main').clientWidth]");assert w[0]<=420 and w[1]<=1,(p,w)
  pg.set_viewport_size({'width':1360,'height':900})
+ # large amounts and long currency names stay inside their card
+ s.post('/api/transactions',{'date':'2026-11-20','description':'Big','type':'income','category':'Other','amount':'9876543210.99'})
+ for cur,loc in (('SAR','ar-SA'),('IDR','id-ID'),('INR','en-IN')):
+  s.post('/api/prefs',{'currency':cur,'locale':loc});pg.reload();pg.wait_for_selector('.value')
+  for p in ('overview','accounts'):
+   pg.click(f'.navbtn[data-page={p}]');pg.wait_for_timeout(100);bad=pg.evaluate("[...document.querySelectorAll('.card .value')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)");assert not bad,(cur,p,bad)
+ s.raw('DELETE','/api/transactions/'+str(max(x['id'] for x in s.get('/api/transactions')['transactions'])))
+ s.post('/api/prefs',{'currency':'EUR','locale':'de-DE'});pg.reload();pg.wait_for_selector('.value')
  # export, backup, change, restore, all through the page
  pg.click('.navbtn[data-page=settings]')
  for bid,ext in (('#export','.csv'),('#exportXlsx','.xlsx'),('#exportJson','.json')):

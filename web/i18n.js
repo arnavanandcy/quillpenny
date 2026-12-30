@@ -7,6 +7,7 @@
 const I18N_LANGS={en:'English',hi:'हिन्दी',es:'Español',fr:'Français',de:'Deutsch',pt:'Português',ar:'العربية',zh:'简体中文'};
 const I18N_ATTRS=['placeholder','aria-label','title'];
 let i18nDict=null,i18nPatterns=[],i18nLang='en';
+const i18nMade=new Set();
 const i18nSeen=new WeakMap(); // node -> {key: {src,out}}
 function i18nFill(tpl,args){return tpl.replace(/\{(\d)\}/g,(m,n)=>args[n]===undefined?m:args[n])}
 function i18nLookup(text){
@@ -20,12 +21,16 @@ function i18nLookup(text){
   return null;
 }
 /* tr('Page {0} of {1}',2,9) for text that never reaches the page as a node (confirm boxes, the tab title). */
-function tr(text,...args){const t=i18nDict&&i18nDict[text];return args.length?i18nFill(t||text,args):(i18nLookup(text)||text)}
+function tr(text,...args){
+  const t=i18nDict&&(i18nDict[text]||(args.length?null:i18nLookup(text))),out=args.length?i18nFill(t||text,args):(t||text);
+  if(window.i18nMissing&&i18nDict&&/[A-Za-z]/.test(text)){if(t)i18nMade.add(out.replace(/<[^>]*>/g,''));else window.i18nMissing.add(text)} // tests only
+  return out;
+}
 function i18nPiece(src){
   const m=/^(\s*)([\s\S]*?)(\s*)$/.exec(src),core=m[2].replace(/\s+/g,' ');
   if(!/[A-Za-z]/.test(core))return src;
   const out=i18nLookup(core);
-  if(out===null&&i18nDict&&window.i18nMissing)window.i18nMissing.add(core);
+  if(out===null&&i18nDict&&window.i18nMissing&&!i18nMade.has(core))window.i18nMissing.add(core);
   return out===null?src:m[1]+out+m[3];
 }
 function i18nApply(node,key,get,set){

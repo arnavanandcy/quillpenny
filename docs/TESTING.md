@@ -42,10 +42,11 @@ Some tests need Python packages used by their data generators; see the imports a
 - `test_intl_parsing.py`, `test_formats.py`: US, UK and European layouts and the bank formats, with synthetic files in `tests/fixtures/intl/`. `make check-c` also feeds damaged copies of them to the readers.
 - `test_portability.py`: exports, backup, restore, refused backups, and a ledger of 2,000 rows.
 - `test_ask.py`: the numbers behind the suggested questions, and what the model receives.
+- `test_accounts.py`: accounts, balances from statements, whole-number currencies and repeating payments.
 - `test_redact.py`: nothing personal survives, and the result still parses.
 - `test_ocr.py`: a scanned page, when Tesseract is installed.
 - `test_ui_browser.py`: setup, themes, contrast, keyboard, names of controls, export and restore in a real browser.
-- `test_i18n_browser.py`: every text the interface shows has a Hindi translation. `--list` prints what is missing.
+- `test_i18n_browser.py`: every text the interface shows is translated in every language; Arabic is also checked for its right-to-left layout. Add codes to check only some (`es fr`). `--list` prints what is missing.
 
 New tests use `tests/qp_server.py`, which starts a server with its own folder and port.
 

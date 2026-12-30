@@ -168,3 +168,4 @@ a:focus-visible,summary:focus-visible,.filebtn:focus-within,.file-drop:focus-wit
 [dir="rtl"] .bar span{transform-origin:right}[dir="rtl"] .navbtn:hover{transform:translateX(-3px)}[dir="rtl"] .corner-track{direction:ltr}
 :root:is(:lang(ar),:lang(zh)) :is(.title,.section-title,.value,.eyebrow,.navcap,.label,.panel-title,.btn,.pill,th,.facts li,.rulerhead,#rulerLabel,.ruler-section){letter-spacing:0!important}
 :root:lang(ar) .title{line-height:1.35}:root:is(:lang(ar),:lang(zh)) :is(.hint,.tiny,.field,.btn,.navbtn,table){font-size:13px}:root:is(:lang(ar),:lang(zh)) :is(.eyebrow,.navcap,.label,th,.status){font-size:12px}
+.card{container-type:inline-size}.card .value{font-size:min(clamp(23px,2.7vw,38px),calc(165cqi/var(--n,10)));white-space:nowrap}

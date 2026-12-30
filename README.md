@@ -2,13 +2,17 @@
 
 A personal finance tracker that runs entirely on your own computer. Add income and expenses, import bank and wallet statements (PDF, CSV, OFX, QIF, MT940, CAMT), see totals, charts and budgets, and optionally use a local AI model for category suggestions and short summaries.
 
-**Version 1.1.0** · MIT licence · C11 server, SQLite, plain HTML/CSS/JavaScript
+**Version 1.2.0** · MIT licence · C11 server, SQLite, plain HTML/CSS/JavaScript
 
 ![Overview](docs/images/overview.png)
 
 | Ask about a month (light theme) | Hindi |
 |---|---|
 | ![Suggested questions](docs/images/questions-light.png) | ![Hindi interface](docs/images/overview-hindi.png) |
+
+| Accounts | Arabic, right to left |
+|---|---|
+| ![Accounts](docs/images/accounts.png) | ![Arabic interface](docs/images/overview-arabic.png) |
 
 ## Features
 
@@ -18,9 +22,10 @@ A personal finance tracker that runs entirely on your own computer. Add income a
 - **Checked before saving:** parsed totals and balances are compared with the statement. Rows with a verified direction are saved; doubtful rows wait in a review queue. Re-importing the same file adds nothing twice, and a whole import can be undone.
 - **Background jobs:** imports run in a worker, show their progress and survive leaving the page or restarting the app.
 - **Budgets, categories and rules:** monthly category budgets, custom keyword rules and reports.
-- **Questions about a month:** where you could save, which category is largest, and what changed since the month before. The numbers are calculated by the C engine; the AI is not needed.
+- **Accounts:** balances from your statements, minimum balances, interest and fees, and what idle money costs you.
+- **Questions about a month:** where you could save, which category is largest, what changed since the month before, and which payments repeat every month. The numbers are calculated by the C engine; the AI is not needed.
 - **Your data stays yours:** export to CSV, Excel or JSON, back up everything in one click, and restore it on another computer.
-- **Your language and currency:** English and Hindi, 20 currencies, local number and date formats, dark and light themes, and full keyboard use.
+- **Your language and currency:** English, Hindi, Spanish, French, German, Portuguese, Arabic and Chinese; 147 currencies; local number and date formats; dark and light themes; full keyboard use.
 - **Optional local AI:** any GGUF model served by llama.cpp suggests categories, reads unfamiliar layouts and writes a short summary. The model never decides amounts, dates or income versus expense; every AI result is checked by the C code, and AI-read rows always wait for your approval.
 - **Closes cleanly:** the app and the model stop when you close the browser tab, or with the Quit button.
 - **Private by construction:** the server listens on `127.0.0.1` only, requires a per-launch session token for changes, and uses prepared SQL statements and escaped output.
@@ -73,7 +78,7 @@ Nothing, by default. The AI server is the local model on `127.0.0.1`. If you cha
 
 - Scanned PDFs need Tesseract, and OCR can misread digits, so every row of a scan waits for review.
 - When every date in a file fits both day/month and month/day, the app picks one and says so. You can choose the order for each import.
-- One currency for the whole ledger. Amounts are not converted, and currencies without two decimal places (such as JPY and KWD) are not supported.
+- One currency for the whole ledger. Amounts are not converted, and the seven currencies with three decimal places (such as KWD) are not supported.
 - Statements that print the date only on the first payment of a day are not read reliably; use a CSV or OFX export instead.
 - Backups are not encrypted.
 - Transfers between your own accounts are recorded by direction (income or expense) until you edit their type.
