@@ -69,6 +69,15 @@ jobs:
         run: |
           gcc -std=c11 -O2 -Wall -Wextra -Ivendor src/*.c vendor/winsqlite3_bridge.c -o quillpenny-server.exe -lws2_32
           ls -la quillpenny-server.exe
+      - name: Build with the lines of the launcher itself
+        shell: pwsh
+        run: |
+          $l = Get-Content START_QUILLPENNY.bat
+          $a = ($l | Select-String -SimpleMatch 'set "SRCS="').LineNumber
+          Remove-Item quillpenny-server.exe
+          @('@echo off') + $l[($a - 1)..($a + 1)] | Set-Content build_check.bat
+          cmd /c build_check.bat
+          if (-not (Test-Path quillpenny-server.exe)) { Write-Error 'START_QUILLPENNY.bat did not build the server'; exit 1 }
       - name: Python tests (those that do not need Poppler, a shell or POSIX process tools)
         run: |
           for t in tests/check_windows_bridge.py tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_consistency.py \

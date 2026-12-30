@@ -18,9 +18,10 @@ with Server(18800) as s:
   if x.isascii():assert len(x)==len(y) and [c.isspace() for c in x]==[c.isspace() for c in y],(x,y)
  assert s.post('/api/redact',{'text':T})['text']!=out  # digits are random, not a reversible mapping
  j=s.job('r.txt',text=out);assert j['result']['detected']==2 and j['result']['invalid']==0,j
- import base64;pdf=(root/'samples'/'TEST_TEXT_STATEMENT.pdf').read_bytes()
+ # on Windows the app only uses its own copy in runtime/poppler, which the tests do not have
+ import base64,os;pdf=(root/'samples'/'TEST_TEXT_STATEMENT.pdf').read_bytes()
  r=s.post('/api/redact',{'base64':base64.b64encode(pdf).decode()});import shutil
- if shutil.which('pdftotext'):assert r['ok'] and len(r['text'])>50,r
+ if os.name!='nt' and shutil.which('pdftotext'):assert r['ok'] and len(r['text'])>50,r
  assert s.post('/api/redact',{'text':'   '})['ok'] is False and s.post('/api/redact',{'base64':'AAAA'})['ok'] is False
  assert not list((s.dir/'data').glob('redact-*'))
 print('PASS: redaction')
