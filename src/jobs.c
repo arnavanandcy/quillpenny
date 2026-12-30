@@ -251,7 +251,7 @@ static void uni_ai_state_message(char *out, size_t cap) {
     }
 }
 static int uni_ai_start_runtime(void) {
-    if (!ai_is_local()) return;
+    if (!ai_is_local()) return 0;
     char sp[1200];
     snprintf(sp, sizeof sp, "%s/logs/ai-state.json", root);
     FILE *sf = fopen(sp, "wb");

@@ -1,5 +1,5 @@
 CC ?= gcc
-CFLAGS ?= -std=c11 -O2 -Wall -Wextra
+CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Werror=return-type
 # Every module in src/ except main.c; the C tests link these and bring their own main().
 MODULES := $(filter-out src/main.c,$(wildcard src/*.c))
 

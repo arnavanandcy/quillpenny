@@ -140,7 +140,7 @@ jobs:
 
   lint:
     name: Lint (clang-format, clang-tidy)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # clang 18: a newer formatter would ask for different spacing
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
