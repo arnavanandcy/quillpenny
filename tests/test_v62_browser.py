@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as d:
    f=page.locator('#txform');f.locator('[name="type"]').select_option('expense');f.locator('[name="amount"]').fill('1234.00');f.locator('[name="date"]').fill('2026-11-06');f.locator('[name="category"]').select_option('Health');f.locator('[name="description"]').fill('Meds test');f.locator('button.btn:not(.secondary)').click()
    page.wait_for_selector('#modal.hidden',state='attached')
    page.locator('[data-page="budgets"]').click();page.get_by_text('View contributing expenses').click()
-   assert page.get_by_text('Meds test',exact=True).is_visible()
+   assert page.locator('.budget-line',has_text='Meds test').is_visible()
    page.get_by_text('₹12,234.00').first.wait_for(state='attached',timeout=5000)
    page.locator('#budgetRefresh').click();page.get_by_text('Financial data refreshed from SQLite.').wait_for()
    page.get_by_text('₹12,234.00').first.wait_for(state='attached',timeout=5000)
