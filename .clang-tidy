@@ -6,6 +6,7 @@
 #  - branch-clone: parallel branches are kept for readability
 #  - analyzer insecureAPI/optin: strcpy/snprintf are used with checked sizes; the sanitizer jobs cover memory errors
 #  - core.CallAndMessage: one false positive in uni_parse_generic (the same code runs 600,000+ fuzz rows under ASan/UBSan)
+#  - analyzer valist: clang 18 reports every va_arg as uninitialized when several files are checked in one run
 Checks: >
   -*,
   bugprone-*,
@@ -18,6 +19,7 @@ Checks: >
   -bugprone-branch-clone,
   -clang-analyzer-security.insecureAPI.*,
   -clang-analyzer-optin.*,
+  -clang-analyzer-valist.Uninitialized,
   -clang-analyzer-core.CallAndMessage
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'src/.*'

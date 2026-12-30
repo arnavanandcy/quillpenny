@@ -1,0 +1,5 @@
+Beispielbank AG                        Kontoauszug
+Buchungstag   Verwendungszweck                            Soll          Haben         Saldo
+02.11.2026    Miete November                          850,00 €                   1.634,56 €
+05.11.2026    Gehalt Beispiel GmbH                                2.450,00 €     4.084,56 €
+17.11.2026    Stromrechnung                            74,31 €                   4.010,25 €

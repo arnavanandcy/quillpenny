@@ -100,7 +100,7 @@ static char *uni_read_file(const char *path, size_t max, size_t *len) {
     *len = n;
     return buf;
 }
-static int uni_run_pdftotext(const char *in, const char *out, char *err, size_t cap) {
+int uni_run_pdftotext(const char *in, const char *out, char *err, size_t cap) {
     err[0] = 0;
 #ifdef _WIN32
     char exe[1400], args[3500];
@@ -250,8 +250,8 @@ static void uni_ai_state_message(char *out, size_t cap) {
         if (!strcmp(st, "failed")) snprintf(out, cap, "%s", msg);
     }
 }
-static void uni_ai_start_runtime(void) {
-    if (!ai_is_local()) return;
+static int uni_ai_start_runtime(void) {
+    if (!ai_is_local()) return 0;
     char sp[1200];
     snprintf(sp, sizeof sp, "%s/logs/ai-state.json", root);
     FILE *sf = fopen(sp, "wb");
@@ -268,9 +268,11 @@ static void uni_ai_start_runtime(void) {
     if (CreateProcessA(NULL, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
+        return 1;
     }
+    return 0;
 #else
-    ai_spawn_local();
+    return ai_spawn_local();
 #endif
 }
 /* Make sure the model is serving. Returns 1 when ready. Cancellable; never blocks forever. */
@@ -290,7 +292,10 @@ static int uni_ai_ensure(sqlite3 *c, long long job, int wait_seconds) {
         job_warn(c, job, w);
         return 0;
     }
-    uni_ai_start_runtime();
+    if (!uni_ai_start_runtime()) {
+        job_warn(c, job, "The offline AI is not installed, so categories come from the built-in rules only.");
+        return 0;
+    }
     for (int s = 0; s < wait_seconds; s += 2) {
         if (job_cancelled(c, job)) return 0;
         char msg[200];
@@ -641,17 +646,41 @@ static void uni_result_json(char *out, size_t cap, const UCommit *r, const URepo
              r->batch_id, r->detected, r->imported, r->held, r->duplicates, r->invalid, provider, route, rep ? rep->status : "", notes, rep ? rep->pages : 0, rep ? rep->sum_credit : 0, rep ? rep->sum_debit : 0, categorized);
 }
 
+typedef struct {
+    sqlite3 *c;
+    long long id;
+} OcrCtx;
+static int ocr_progress(void *p, int page) {
+    OcrCtx *x = (OcrCtx *)p;
+    char m[120];
+    snprintf(m, sizeof m, "This PDF is a scan. Reading page %d with OCR…", page);
+    job_set(x->c, x->id, "extracting", "ocr", m);
+    return job_cancelled(x->c, x->id);
+}
+/* The choice made for this import wins, then the saved preference, then detection (US locale: month first when undecided). */
+static UOpts job_date_opts(const char *order) {
+    char pref[16], locale[24];
+    UOpts o = {-1, 1};
+    prefs_get("date_order", pref, sizeof pref);
+    prefs_get("locale", locale, sizeof locale);
+    if (!strcmp(locale, "en-US")) o.fallback = 0;
+    if (!strcmp(order, "dmy") || !strcmp(order, "mdy")) snprintf(pref, sizeof pref, "%s", order);
+    if (!strcmp(pref, "dmy")) o.order = 1;
+    else if (!strcmp(pref, "mdy")) o.order = 0;
+    return o;
+}
 static void job_process(sqlite3 *c, long long id) {
     sqlite3_stmt *q = NULL;
-    char file_type[16] = "", filename[300] = "", doc_hash[136] = "";
+    char file_type[16] = "", filename[300] = "", doc_hash[136] = "", order[8] = "auto";
     int use_ai = 1;
-    if (sqlite3_prepare_v2(c, "SELECT file_type,filename,doc_hash,use_ai FROM import_jobs WHERE id=?", -1, &q, 0) != SQLITE_OK) return;
+    if (sqlite3_prepare_v2(c, "SELECT file_type,filename,doc_hash,use_ai,date_order FROM import_jobs WHERE id=?", -1, &q, 0) != SQLITE_OK) return;
     sqlite3_bind_int64(q, 1, id);
     if (sqlite3_step(q) == SQLITE_ROW) {
         snprintf(file_type, sizeof file_type, "%s", sqlite3_column_text(q, 0));
         snprintf(filename, sizeof filename, "%s", sqlite3_column_text(q, 1));
         snprintf(doc_hash, sizeof doc_hash, "%s", sqlite3_column_text(q, 2));
         use_ai = sqlite3_column_int(q, 3);
+        snprintf(order, sizeof order, "%s", sqlite3_column_text(q, 4));
     }
     sqlite3_finalize(q);
     {
@@ -670,6 +699,7 @@ static void job_process(sqlite3 *c, long long id) {
     snprintf(txt, sizeof txt, "%s/job_%lld.txt", dir, id);
     char *text = NULL;
     size_t tlen = 0;
+    int used_ocr = 0;
     URow *rows = NULL;
 
     /* 1. extraction */
@@ -727,8 +757,25 @@ static void job_process(sqlite3 *c, long long id) {
             if (!isspace((unsigned char)text[i]) && text[i] != '\f') nonspace++;
         if (nonspace < 25) {
             free(text);
-            job_fail(c, id, "no_text", "No selectable text was found. The PDF may be scanned, encrypted or image-only; OCR is not bundled. Export a text PDF or CSV.");
-            return;
+            text = NULL;
+            if (!strcmp(file_type, "pdf") && ocr_available()) {
+                char work[1300];
+                int pages = 0;
+                OcrCtx ctx = {c, id};
+                snprintf(work, sizeof work, "%s/job_%lld_ocr", dir, id);
+                text = ocr_pdf(pdf, work, &pages, ocr_progress, &ctx);
+                if (job_cancelled(c, id)) {
+                    free(text);
+                    job_finish_cancelled(c, id);
+                    return;
+                }
+            }
+            if (!text) {
+                job_fail(c, id, "no_text", ocr_available() ? "No readable text was found, even with OCR. Export a text PDF or CSV from your bank." : "No selectable text was found. The PDF may be a scan. Install Tesseract to read scans (see README), or export a text PDF or CSV.");
+                return;
+            }
+            tlen = strlen(text);
+            used_ocr = 1;
         }
     }
     int pages_total = 1;
@@ -761,7 +808,29 @@ static void job_process(sqlite3 *c, long long id) {
     int n = -1, adapter_done = 0;
     uni_load_self_name(c);
     uni_lock();
-    if (uni_is_famx(text)) {
+    int fmt = fmt_detect(text);
+    if (fmt) {
+        char *work = (char *)malloc(tlen + 1), cur[4] = "", want[8];
+        if (work) {
+            UOpts opts = job_date_opts(order);
+            memcpy(work, text, tlen + 1);
+            n = fmt_parse(fmt, work, rows, UNI_MAX_ROWS, &rep, &opts, cur);
+            free(work);
+        }
+        prefs_get("currency", want, sizeof want);
+        if (n > 0 && cur[0] && strcmp(cur, want)) { /* never add another currency to the totals on our own */
+            char m[300];
+            snprintf(m, sizeof m, "This file is in %s but the ledger is in %s. Every row waits for review and no amount is converted.", cur, want);
+            job_warn(c, id, m);
+            for (int i = 0; i < n; i++) {
+                rows[i].auto_ok = 0;
+                if (rows[i].valid) snprintf(rows[i].reason, sizeof rows[i].reason, "The file is in %s, the ledger is in %s", cur, want);
+            }
+        }
+        snprintf(provider, sizeof provider, "%s", fmt_label(fmt));
+        route = "structured bank file";
+        adapter_done = 1;
+    } else if (uni_is_famx(text)) {
         long long fdep = 0, fwith = 0;
         int cnt = famx_parse(text, &fdep, &fwith);
         if (cnt > 0) {
@@ -812,6 +881,13 @@ static void job_process(sqlite3 *c, long long id) {
         }
     }
     uni_unlock();
+    if (fmt && n <= 0) {
+        free(text);
+        free(rows);
+        if (n == -2) job_fail(c, id, "too_many_rows", "More than 20,000 transactions were detected. Import a shorter date range.");
+        else job_fail(c, id, "no_rows", "The file was recognised, but it contains no booked transactions. Nothing was saved.");
+        return;
+    }
     if (!adapter_done) {
         char *work = (char *)malloc(tlen + 1); /* the parser splits its input into lines in place */
         if (!work) {
@@ -821,8 +897,10 @@ static void job_process(sqlite3 *c, long long id) {
             return;
         }
         memcpy(work, text, tlen + 1);
-        n = uni_parse_generic(work, rows, UNI_MAX_ROWS, &rep);
+        UOpts opts = job_date_opts(order);
+        n = uni_parse_generic_opts(work, rows, UNI_MAX_ROWS, &rep, &opts);
         free(work);
+        if (n > 0 && rep.yearless) job_warn(c, id, "The rows have no year. It was taken from the dates in the statement header; check the first and last rows.");
         if (n == -2) {
             free(text);
             free(rows);
@@ -831,6 +909,15 @@ static void job_process(sqlite3 *c, long long id) {
         }
         if (n > 0) { uni_assign_identity(rows, n, "generic"); }
         pages_total = rep.pages > pages_total ? rep.pages : pages_total;
+    }
+    if (n > 0 && rep.date_ambiguous) job_warn(c, id, rep.dmy ? "Every date in this file fits both day/month and month/day. They were read as day/month. If that is wrong, undo this import, choose Month/day and import the file again." : "Every date in this file fits both day/month and month/day. They were read as month/day. If that is wrong, undo this import, choose Day/month and import the file again.");
+    if (used_ocr) {
+        job_warn(c, id, "This scan was read with OCR, which can mistake one digit for another. Every row waits for your review.");
+        for (int i = 0; i < n; i++) {
+            rows[i].auto_ok = 0;
+            if (rows[i].valid) snprintf(rows[i].reason, sizeof rows[i].reason, rows[i].chain_ok ? "Read with OCR; the running balance agrees" : "Read with OCR: compare with the statement");
+        }
+        route = "OCR";
     }
     int valid_rows = 0;
     for (int i = 0; i < n; i++)
@@ -971,6 +1058,9 @@ void uni_job_start_api(const char *body) {
     field(body, "filename", filename, sizeof filename);
     field(body, "file_type", type, sizeof type);
     field(body, "use_ai", useai, sizeof useai);
+    char order[16];
+    field(body, "date_order", order, sizeof order);
+    if (strcmp(order, "dmy") && strcmp(order, "mdy")) strcpy(order, "auto");
     for (char *p = filename; *p; p++)
         if (*p == '/' || *p == '\\' || (unsigned char)*p < 32) *p = '_';
     if (!*filename) strcpy(filename, "statement");
@@ -1032,12 +1122,13 @@ void uni_job_start_api(const char *body) {
     uni_mkdir(dir);
     sqlite3_stmt *q = NULL;
     long long id = 0;
-    if (sqlite3_prepare_v2(db, "INSERT INTO import_jobs(state,phase,message,filename,file_type,doc_hash,use_ai,updated_at) VALUES('queued','queued','Waiting for the import worker…',?,?,?,?,?)", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "INSERT INTO import_jobs(state,phase,message,filename,file_type,doc_hash,use_ai,updated_at,date_order) VALUES('queued','queued','Waiting for the import worker…',?,?,?,?,?,?)", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, filename, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, type, -1, SQLITE_STATIC);
         sqlite3_bind_text(q, 3, hash, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(q, 4, use_ai);
         sqlite3_bind_int64(q, 5, (long long)time(NULL));
+        sqlite3_bind_text(q, 6, order, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(q) == SQLITE_DONE) id = sqlite3_last_insert_rowid(db);
     }
     if (q) sqlite3_finalize(q);

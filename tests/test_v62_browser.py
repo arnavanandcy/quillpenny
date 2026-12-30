@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as d:
   api('/api/transactions','POST',{'date':'2026-11-01','description':'Previous pharmacy purchase','type':'expense','category':'Health','amount':'11000.00'})
   api('/api/budgets','POST',{'month':'2026-11','category':'Health','amount':'1234.00'})
   with sync_playwright() as pw:
-   browser=pw.chromium.launch(headless=True,executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+   browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
    page=browser.new_page(viewport={'width':1440,'height':900})
    errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto('http://127.0.0.1:18781/?token='+token);page.wait_for_selector('text=Hello, BrowserQA.')
@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory() as d:
    f=page.locator('#txform');f.locator('[name="type"]').select_option('expense');f.locator('[name="amount"]').fill('1234.00');f.locator('[name="date"]').fill('2026-11-06');f.locator('[name="category"]').select_option('Health');f.locator('[name="description"]').fill('Meds test');f.locator('button.btn:not(.secondary)').click()
    page.wait_for_selector('#modal.hidden',state='attached')
    page.locator('[data-page="budgets"]').click();page.get_by_text('View contributing expenses').click()
-   assert page.get_by_text('Meds test').is_visible()
+   assert page.locator('.budget-line',has_text='Meds test').is_visible()
    page.get_by_text('₹12,234.00').first.wait_for(state='attached',timeout=5000)
    page.locator('#budgetRefresh').click();page.get_by_text('Financial data refreshed from SQLite.').wait_for()
    page.get_by_text('₹12,234.00').first.wait_for(state='attached',timeout=5000)

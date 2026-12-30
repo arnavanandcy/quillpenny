@@ -28,16 +28,26 @@ Each module is a `.c` and `.h` pair. `src/app.h` includes every module header in
 | `sha512` | SHA-512 file fingerprint (the `doc_hash` stored with each import) |
 | `gpay` | Google Pay and FamX readers (kept so existing row ids stay stable) |
 | `parse` | Provider-neutral statement parser: dates, amounts, columns, running balance, reconciliation, direction, category rules |
+| `formats` | OFX, QFX, QIF, MT940 and CAMT readers |
 | `store` | Schema migration with backup, atomic commit, review queue, bulk approve, undo |
 | `ai` | AI server settings, HTTP client, probe, chat |
 | `ai_jobs` | Background AI jobs: reports and statement interpretation |
 | `jobs` | Durable import job queue, worker thread, PDF extraction, AI steps |
 | `life` | Lifecycle: ping, goodbye and quit; shuts down the app and the model |
+| `prefs` | Currency, locale, language, theme and date order (`/api/prefs`) |
+| `ask` | The three suggested questions: calculates the facts, hands finished sentences to the model |
+| `export` | CSV, JSON and Excel export; backup and restore |
+| `redact` | Hides personal details in statement text |
+| `ocr`, `proc` | OCR for scanned PDFs; runs helper programs without a shell |
+| `sbuf` | Growable buffer for responses of any size |
 | `pdf` | PDF text extraction through Poppler |
 | `api` | The `/api/` routes |
 | `http` | Request parsing, Host, Origin and token checks, worker pool, static files |
 | `vendor/winsqlite3_bridge.c` | Lets the Windows build call the system `winsqlite3.dll` |
 | `web/index.html`, `style.css` | Page shell and styling |
+| `web/i18n.js`, `web/lang/` | Interface language |
+| `web/theme.js`, `web/money.js` | Theme before first paint; money formatting |
+| `web/features.js` | Preferences, export, backup, questions, redaction, first-run setup, dialogs |
 | `web/app.js` | Application state, screens, forms, charts, budgets, settings |
 | `web/import_jobs.js` | Import job card, polling, review table, history, keep-alive and Quit |
 | `tools/*.ps1`, `tools/start_ai.sh` | Start the AI model; install Poppler; build release packages |

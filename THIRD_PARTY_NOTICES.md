@@ -5,7 +5,8 @@ Quillpenny is released under the MIT licence (see `LICENSE`). It uses or can dow
 | Component | How it is used | Licence | Included in this repository? |
 |---|---|---|---|
 | SQLite | Database engine. `vendor/sqlite3.h` is the SQLite header. On Linux the system library is linked; on Windows the system `winsqlite3.dll` is used through `vendor/winsqlite3_bridge.c`. | Public domain | Header only |
-| Poppler (`pdftotext`) | Converts PDF to text. Run as a separate program. On Windows it is downloaded on first use from the poppler-windows project; on Linux install `poppler-utils`. | GPL | No |
+| Tesseract OCR | Optional: reads scanned PDFs. Installed by the user and run as a separate program. | Apache-2.0 | No |
+| Poppler (`pdftotext`, `pdftoppm`) | Converts PDF to text. Run as a separate program. On Windows it is downloaded on first use from the poppler-windows project; on Linux install `poppler-utils`. | GPL | No |
 | llama.cpp (`llama-server`) | Optional local AI server. Run as a separate program; downloaded on first AI start or supplied by the user. | MIT | No |
 | AI model files (GGUF) | Supplied by the user. | Each model has its own licence; check the model card before use or redistribution | No |
 | Playwright for Python | Development only; browser tests. | Apache-2.0 | No |

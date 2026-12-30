@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.1.0
+**For everyone, not only India**
+- Choose the currency (20 currencies with two decimal places), the number and date format, the language and the theme: at first start or in Settings.
+- Hindi interface next to English. Translations are one JSON file each: see `docs/TRANSLATING.md`.
+- Light theme, or the same theme as the computer. Text contrast is at least 4.5:1 in both themes, dialogs keep the keyboard focus, every control has a name, and there is a skip link.
+
+**Statements**
+- New bank formats: OFX, QFX, QIF, MT940 and CAMT.052/053. A file in another currency than the ledger waits for review and is never converted.
+- US, UK and European layouts: rows without a year, "Paid in/Paid out", "Soll/Haben" and other column titles, pound, euro and yen signs, decimal commas, one signed amount column.
+- Day/month or month/day can be chosen for each import. When every date in a file fits both, the app says which way it read them.
+- CSV files with semicolons or tabs, Windows-1252 text and signed amounts.
+- Scanned PDFs are read with OCR when Tesseract is installed. Every row of a scan waits for review.
+- "Share a statement layout" makes a copy of a statement with personal details hidden, for bug reports. See `docs/ADDING_A_BANK.md`.
+
+**Your data**
+- Export to Excel and JSON as well as CSV. Back up everything in one click and restore a backup; the current ledger is saved first.
+- Sample data uses recent dates and can be removed in one click.
+
+**Insights**
+- Three questions about a month: "Help me save more", "Which category has the most spending?" and "Compare with the previous month". The C engine calculates every number. The local model, if it is running, only explains them, and an answer with an amount that was not calculated is not shown.
+
+**Fixes**
+- Ledgers with more than 1,500 transactions: the page received only the newest 1,500, so totals for a period, budget details and the CSV export could be too low.
+- Editing a transaction whose category came from an imported file no longer changes the category.
+- Reports and the AI summary use the chosen currency instead of always INR.
+- An import no longer waits for the AI when no AI is installed.
+- Choosing a page while the app is still loading no longer jumps back to the overview.
+- `START_QUILLPENNY.bat` compiles every file in `src/`.
+
 ## 1.0.0 (first public release)
 - Removed the startup intro video (it belonged to the old "Ledger AI" name): `web/intro.js`, `web/intro/`, its styles and its test are gone, and the app opens straight to the overview.
 - The app is now called **Quillpenny** (it was "Ledger AI"). The data file is still `data/ledger.db`; nothing about existing data changes. Version numbers restart at 1.0.0 with semantic versioning; the 7.x numbers below are the project's earlier internal numbering. Environment variables are now `QUILLPENNY_PORT` and `QUILLPENNY_CONTEXT`, the request header is `X-Quillpenny-Token`, and the server file is `quillpenny-server` (Windows: `START_QUILLPENNY.bat`).

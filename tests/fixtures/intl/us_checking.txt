@@ -1,0 +1,10 @@
+FIRST EXAMPLE BANK
+Statement Period: 10/15/2026 - 11/14/2026
+Beginning Balance                                                        $1,250.00
+Ending Balance                                                           $2,811.31
+
+Date      Description                         Withdrawals     Deposits      Balance
+10/16     COFFEE HOUSE SEATTLE                       4.75                  1,245.25
+10/18     PAYROLL ACME CORP                                    1,900.00    3,145.25
+11/02     ELECTRICITY CITY LIGHT                    88.94                  3,056.31
+11/12     CHECK 1042                               245.00                  2,811.31

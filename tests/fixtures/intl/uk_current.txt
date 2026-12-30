@@ -1,0 +1,6 @@
+EXAMPLE BANK PLC                       Current account statement
+Date           Description                          Paid out      Paid in       Balance
+01 Nov 2026    BALANCE BROUGHT FORWARD                                         £512.40
+03 Nov 2026    CARD PAYMENT TO GROCERY STORE          £23.15                   £489.25
+05 Nov 2026    SALARY EXAMPLE LTD                                £1,850.00   £2,339.25
+09 Nov 2026    DIRECT DEBIT WATER BILL                £31.20                 £2,308.05

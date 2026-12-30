@@ -1,0 +1,5 @@
+Example Bank statement of account
+Date         Description                      Debit        Credit       Balance
+03/04/2026   Corner shop                      10.00                      990.00
+05/06/2026   Book store                       20.00                      970.00
+07/08/2026   Transfer from savings                         30.00       1,000.00

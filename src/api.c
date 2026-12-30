@@ -1,11 +1,12 @@
 /* The /api/ routes */
 #include "app.h"
 
-void api(const char *path, const char *method, const char *body) {
+void api(const char *path, const char *method, const char *body, size_t len) {
     rp = 0;
     response[0] = 0;
     sqlite3_stmt *q = NULL;
     char a[8192], b[8192], c[8192], d[8192], e[8192], f[8192];
+    if (prefs_api(path, method, body) || export_api(path, method, body, len) || ask_api(path, method, body) || redact_api(path, method, body)) return;
     if ((!strcmp(path, "/api/gpay/page") || !strcmp(path, "/api/import/page")) && !strcmp(method, "POST")) {
         uni_page_api(body);
         return;
@@ -294,6 +295,15 @@ void api(const char *path, const char *method, const char *body) {
         add("{\"ok\":true,\"backend\":\"C11\",\"database\":\"SQLite\",\"version\":\"" QP_VERSION "\"}");
         return;
     }
+    if (!strcmp(path, "/api/demo/remove") && !strcmp(method, "POST")) {
+        if (!execsql("DELETE FROM transactions WHERE source='csv' AND notes='Fictional demonstration data'")) {
+            error("The sample data could not be removed.");
+            return;
+        }
+        snprintf(response, sizeof response, "{\"ok\":true,\"removed\":%d}", sqlite3_changes(db));
+        rp = strlen(response);
+        return;
+    }
     if (!strcmp(path, "/api/profile")) {
         if (!strcmp(method, "POST")) {
             field(body, "nickname", a, sizeof a);
@@ -315,7 +325,8 @@ void api(const char *path, const char *method, const char *body) {
         sqlite3_prepare_v2(db, "SELECT nickname,currency FROM profile WHERE id=1", -1, &q, 0);
         if (sqlite3_step(q) == SQLITE_ROW) {
             esc((const char *)sqlite3_column_text(q, 0), a, sizeof a);
-            snprintf(response, sizeof response, "{\"exists\":true,\"nickname\":\"%s\",\"currency\":\"INR\"}", a);
+            prefs_get("currency", b, sizeof b);
+            snprintf(response, sizeof response, "{\"exists\":true,\"nickname\":\"%s\",\"currency\":\"%s\"}", a, b);
         } else strcpy(response, "{\"exists\":false}");
         rp = strlen(response);
         sqlite3_finalize(q);
@@ -337,15 +348,30 @@ void api(const char *path, const char *method, const char *body) {
         return;
     }
     if (!strcmp(path, "/api/transactions") && !strcmp(method, "GET")) {
-        add("{\"transactions\":[");
-        sqlite3_prepare_v2(db, "SELECT id,date,description,type,category,notes,amount_minor,source FROM transactions ORDER BY date DESC,id DESC LIMIT 1500", -1, &q, 0);
+        /* The whole ledger: the dashboard periods and budget details are computed from these rows. */
+        SBuf out = {0};
+        sb_add(&out, "{\"transactions\":[");
+        sqlite3_prepare_v2(db, "SELECT id,date,description,type,category,notes,amount_minor,source FROM transactions ORDER BY date DESC,id DESC", -1, &q, 0);
         int i = 0;
         while (sqlite3_step(q) == SQLITE_ROW) {
-            if (i++) add(",");
-            addrow(q);
+            static const char *const K[] = {"date", "description", "type", "category", "notes"};
+            sb_addf(&out, "%s{\"id\":%lld", i++ ? "," : "", (long long)sqlite3_column_int64(q, 0));
+            for (int k = 0; k < 5; k++) {
+                sb_addf(&out, ",\"%s\":", K[k]);
+                sb_json(&out, (const char *)sqlite3_column_text(q, k + 1));
+            }
+            sb_addf(&out, ",\"amount_minor\":%lld,\"source\":", (long long)sqlite3_column_int64(q, 6));
+            sb_json(&out, (const char *)sqlite3_column_text(q, 7));
+            sb_add(&out, "}");
         }
         sqlite3_finalize(q);
-        add("]}");
+        sb_add(&out, "]}");
+        if (out.failed) {
+            sb_free(&out);
+            error("Not enough memory to list the transactions.");
+            return;
+        }
+        resp_take(&out, "application/json");
         return;
     }
     if (!strcmp(path, "/api/transactions") && !strcmp(method, "POST")) {
@@ -652,8 +678,10 @@ void api(const char *path, const char *method, const char *body) {
             error("Add financial transactions before generating a report.");
             return;
         }
-        char report[4096];
-        snprintf(report, sizeof report, "FINANCIAL SNAPSHOT (DETERMINISTIC C REPORT)\n\nTotal recorded income: INR %lld.%02lld\nTotal recorded expenses: INR %lld.%02lld\nRefunds: INR %lld.%02lld\nNet cash flow: INR %lld.%02lld\n\nThese values were calculated directly from SQLite records by the C engine. Transfers are excluded from income and expense totals. This is not a generative AI report.", income / 100, llabs(income % 100), expenses / 100, llabs(expenses % 100), refunds / 100, llabs(refunds % 100), (income - expenses + refunds) / 100, llabs((income - expenses + refunds) % 100));
+        char report[4096], cur[16];
+        prefs_get("currency", cur, sizeof cur);
+        long long net = income - expenses + refunds;
+        snprintf(report, sizeof report, "FINANCIAL SNAPSHOT (DETERMINISTIC C REPORT)\n\nTotal recorded income: %s %lld.%02lld\nTotal recorded expenses: %s %lld.%02lld\nRefunds: %s %lld.%02lld\nNet cash flow: %s %s%lld.%02lld\n\nThese values were calculated directly from SQLite records by the C engine. Transfers are excluded from income and expense totals. This is not a generative AI report.", cur, income / 100, income % 100, cur, expenses / 100, expenses % 100, cur, refunds / 100, refunds % 100, cur, net < 0 ? "-" : "", llabs(net) / 100, llabs(net) % 100);
         sqlite3_prepare_v2(db, "INSERT INTO reports(period,body) VALUES('All time',?)", -1, &q, 0);
         sqlite3_bind_text(q, 1, report, -1, SQLITE_TRANSIENT);
         int rc = sqlite3_step(q);

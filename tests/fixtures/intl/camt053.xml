@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ns:Document xmlns:ns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><ns:BkToCstmrStmt><ns:Stmt><ns:Id>1</ns:Id><ns:Acct><ns:Id><ns:IBAN>XX00EXAMPLE</ns:IBAN></ns:Id><ns:Ccy>EUR</ns:Ccy></ns:Acct>
+<ns:Bal><ns:Tp><ns:CdOrPrtry><ns:Cd>OPBD</ns:Cd></ns:CdOrPrtry></ns:Tp><ns:Amt Ccy="EUR">100.00</ns:Amt><ns:CdtDbtInd>CRDT</ns:CdtDbtInd></ns:Bal>
+<ns:Bal><ns:Tp><ns:CdOrPrtry><ns:Cd>CLBD</ns:Cd></ns:CdOrPrtry></ns:Tp><ns:Amt Ccy="EUR">1525.50</ns:Amt><ns:CdtDbtInd>CRDT</ns:CdtDbtInd></ns:Bal>
+<ns:Ntry><ns:Amt Ccy="EUR">74.5</ns:Amt><ns:CdtDbtInd>DBIT</ns:CdtDbtInd><ns:Sts><ns:Cd>BOOK</ns:Cd></ns:Sts><ns:BookgDt><ns:Dt>2026-11-17</ns:Dt></ns:BookgDt><ns:AcctSvcrRef>R1</ns:AcctSvcrRef><ns:NtryDtls><ns:TxDtls><ns:RltdPties><ns:Dbtr><ns:Pty><ns:Nm>Me</ns:Nm></ns:Pty></ns:Dbtr><ns:Cdtr><ns:Pty><ns:Nm>Stadtwerke Beispiel</ns:Nm></ns:Pty></ns:Cdtr></ns:RltdPties><ns:RmtInf><ns:Ustrd>Strom &amp; Gas</ns:Ustrd></ns:RmtInf></ns:TxDtls></ns:NtryDtls></ns:Ntry>
+<ns:Ntry><ns:Amt Ccy="EUR">1500</ns:Amt><ns:CdtDbtInd>CRDT</ns:CdtDbtInd><ns:Sts><ns:Cd>BOOK</ns:Cd></ns:Sts><ns:BookgDt><ns:DtTm>2026-11-20T09:00:00</ns:DtTm></ns:BookgDt><ns:NtryDtls><ns:TxDtls><ns:RltdPties><ns:Dbtr><ns:Pty><ns:Nm>Beispiel GmbH</ns:Nm></ns:Pty></ns:Dbtr></ns:RltdPties><ns:RmtInf><ns:Ustrd>Gehalt</ns:Ustrd></ns:RmtInf></ns:TxDtls></ns:NtryDtls></ns:Ntry>
+<ns:Ntry><ns:Amt Ccy="EUR">9.99</ns:Amt><ns:CdtDbtInd>DBIT</ns:CdtDbtInd><ns:Sts><ns:Cd>PDNG</ns:Cd></ns:Sts><ns:BookgDt><ns:Dt>2026-11-30</ns:Dt></ns:BookgDt></ns:Ntry>
+</ns:Stmt></ns:BkToCstmrStmt></ns:Document>

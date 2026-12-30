@@ -2,7 +2,7 @@
    The browser only starts a backend job and polls its status. Page navigation, re-renders and
    reloads never cancel or restart an import: state lives in the C backend / SQLite. */
 'use strict';
-const PROVIDER_LABEL = {google_pay: 'Google Pay', famx: 'FamX', generic: 'Other statement'};
+const PROVIDER_LABEL = {google_pay: 'Google Pay', famx: 'FamX', generic: 'Other statement', ofx: 'OFX file', qif: 'QIF file', mt940: 'MT940 file', camt: 'CAMT file'};
 const provLabel = p => PROVIDER_LABEL[p] || (p ? String(p) : 'Statement');
 let jobState = {jobs: [], pending: 0, active: 0}, jobTimer = null;
 
@@ -74,7 +74,7 @@ function renderJobCard() {
   if (j.warnings) body += `<ul class="job-warn">${j.warnings.split('\n').map(w => `<li>${esc(w)}</li>`).join('')}</ul>`;
   const others = jobState.jobs.filter(x => x.active && x.id !== j.id).length;
   if (others) body += `<p class="hint">${others} more import(s) waiting in the queue.</p>`;
-  el.innerHTML = `<div class="panel jobcard job-${esc(j.state)}"><div class="eyebrow">IMPORT JOB ${j.id} · ${esc(j.filename)}</div>${body}</div>`;
+  el.innerHTML = `<div class="panel jobcard job-${esc(j.state)}"><div class="eyebrow"><span>IMPORT JOB ${j.id}</span> <span translate="no">· ${esc(j.filename)}</span></div>${body}</div>`;
   el.onclick = async e => {
     const b = e.target.closest('[data-job]'); if (!b) return;
     const action = b.dataset.job;
@@ -118,24 +118,23 @@ async function startImportJob(body, label) {
   await pollJobs();
   return r;
 }
+const importOrder = () => document.querySelector('#dateOrder')?.value || 'auto';
 async function processDocument() {
   const file = document.querySelector('#csvfile')?.files[0];
   if (!file) { notify('Choose a statement first.', true); return; }
   if (/\.csv$/i.test(file.name)) return parseCSV();
-  if (!/\.(txt|pdf)$/i.test(file.name)) { notify('Unsupported file type.', true); return; }
+  if (!IMPORT_TYPES.test(file.name)) { notify('Unsupported file type.', true); return; }
   const label = document.querySelector('#importAIStatus'), button = document.querySelector('#parsecsv');
   button.disabled = true;
   try {
     const use_ai = document.querySelector('#useAi')?.checked !== false;
     label.textContent = 'Uploading to the local C engine…';
-    if (/\.txt$/i.test(file.name)) {
-      if (file.size > 500000) throw Error('TXT file exceeds 500 KB.');
-      await startImportJob({filename: file.name, file_type: 'txt', text: await file.text(), use_ai}, label);
+    if (!/\.pdf$/i.test(file.name)) {
+      if (file.size > 2500000) throw Error('The file is larger than 2.5 MB. Export a shorter date range.');
+      await startImportJob({filename: file.name, file_type: 'txt', text: await readTextFile(file), use_ai, date_order: importOrder()}, label);
     } else {
       if (file.size > 7e6) throw Error('PDF file exceeds 7 MB.');
-      const bytes = new Uint8Array(await file.arrayBuffer()); let binary = '';
-      for (let o = 0; o < bytes.length; o += 8192) binary += String.fromCharCode(...bytes.subarray(o, o + 8192));
-      await startImportJob({filename: file.name, file_type: 'pdf', base64: btoa(binary), use_ai}, label);
+      await startImportJob({filename: file.name, file_type: 'pdf', base64: await fileBase64(file), use_ai, date_order: importOrder()}, label);
     }
   } catch (e) { label.textContent = 'Unable to start the import: ' + e.message; notify(e.message, true); }
   finally { button.disabled = false; }
@@ -144,21 +143,23 @@ async function processDocument() {
 function csvToLayoutText(rows) {
   const head = rows[0].map(h => String(h).trim()), width = [], numeric = [];
   rows.forEach(r => r.forEach((c, i) => { width[i] = Math.min(60, Math.max(width[i] || 0, String(c).trim().length + 3)); }));
-  head.forEach((h, i) => { numeric[i] = /amount|debit|credit|withdraw|deposit|balance|\bdr\b|\bcr\b/i.test(h); });
+  head.forEach((h, i) => { numeric[i] = /amount|debit|credit|withdraw|deposit|balance|\bdr\b|\bcr\b|paid (in|out)|money (in|out)|betrag|umsatz|saldo|soll|haben|lastschrift|gutschrift|montant|d[ée]bit|cr[ée]dit|solde|importe|cargo|abono/i.test(h); });
+  const comma = rows.slice(1).some(r => r.some((c, i) => numeric[i] && /\d,\d{2}$/.test(String(c).trim())));
   return rows.map((r, ri) => r.map((c, i) => {
     c = String(c).trim().slice(0, 58);
-    if (ri > 0 && numeric[i] && /^[\d,]+$/.test(c)) c += '.00';
+    if (ri > 0 && numeric[i] && /^[-+]?[\d.,]+$/.test(c) && !/[.,]\d{1,2}$/.test(c)) c += comma ? ',00' : '.00';
+    else if (ri > 0 && numeric[i] && /^[-+]?[\d.,]*[.,]\d$/.test(c)) c += '0';
     return numeric[i] ? c.padStart(width[i]) : c.padEnd(width[i]);
   }).join(' ')).join('\n');
 }
 async function csvFallback(file) {
   const label = document.querySelector('#importAIStatus');
   try {
-    const rows = parseCsvText(await file.text());
+    const rows = parseCsvText(await readTextFile(file));
     if (rows.length < 2) throw Error('The CSV has no data rows.');
     if (rows.length > 6000) throw Error('The CSV has more than 6,000 rows; split it by date range.');
     label.textContent = 'This CSV layout is not the simple preview format; the universal statement importer will read it instead.';
-    await startImportJob({filename: file.name, file_type: 'txt', text: csvToLayoutText(rows), use_ai: document.querySelector('#useAi')?.checked !== false}, label);
+    await startImportJob({filename: file.name, file_type: 'txt', text: csvToLayoutText(rows), use_ai: document.querySelector('#useAi')?.checked !== false, date_order: importOrder()}, label);
   } catch (e) { notify(e.message, true); }
 }
 
@@ -169,13 +170,13 @@ async function showImportHistory() {
   const data = await api('/api/import/batches');
   const rows = data.batches;
   area.innerHTML = `<div class="panel"><div class="eyebrow">STATEMENT IMPORT / HISTORY</div><h2>Import history</h2><p class="hint">Every import batch with its source, reconciliation result and counts. Undo removes the batch's ledger records unless one of them was edited.</p><div class="actions"><button class="btn secondary" id="histReview">Review pending transactions</button></div></div>` +
-    (rows.length ? `<div class="tablewrap"><table><thead><tr><th>Batch</th><th>Source</th><th>Counts</th><th>Reconciliation</th><th></th></tr></thead><tbody>${rows.map(b => `<tr data-batch="${b.id}"><td>#${b.id}<div class="hint">${esc(b.created)}</div></td><td>${esc(provLabel(b.provider))}<div class="hint">${esc(b.filename || '')}</div></td><td>${b.detected || b.imported + b.pending} detected · ${b.imported} auto-saved · ${b.approved} approved · ${b.pending} pending · ${b.rejected} rejected · ${b.duplicates} duplicates</td><td>${b.recon ? reconBadge(b.recon) : ''}<div class="hint">${esc(b.recon_notes || '')}</div></td><td><button class="btn secondary histOpen">Review</button> <button class="btn secondary histUndo">Undo batch</button></td></tr>`).join('')}</tbody></table></div>` : empty('⇧', 'No imports yet', 'Imported statements will be listed here.'));
+    (rows.length ? `<div class="tablewrap"><table><thead><tr><th scope="col">Batch</th><th scope="col">Source</th><th scope="col">Counts</th><th scope="col">Reconciliation</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(b => `<tr data-batch="${b.id}"><td>#${b.id}<div class="hint">${esc(b.created)}</div></td><td>${esc(provLabel(b.provider))}<div class="hint" translate="no">${esc(b.filename || '')}</div></td><td>${b.detected || b.imported + b.pending} detected · ${b.imported} auto-saved · ${b.approved} approved · ${b.pending} pending · ${b.rejected} rejected · ${b.duplicates} duplicates</td><td>${b.recon ? reconBadge(b.recon) : ''}<div class="hint">${esc(b.recon_notes || '')}</div></td><td><button class="btn secondary histOpen">Review</button> <button class="btn secondary histUndo">Undo batch</button></td></tr>`).join('')}</tbody></table></div>` : empty('⇧', 'No imports yet', 'Imported statements will be listed here.'));
   area.querySelector('#histReview').onclick = () => { gpayLastBatch = 0; gpayView.page = 0; showGpayExceptions().catch(e => notify(e.message, true)); };
   area.onclick = async e => {
     const tr = e.target.closest('tr[data-batch]'), id = tr && +tr.dataset.batch; if (!id) return;
     if (e.target.classList.contains('histOpen')) { gpayLastBatch = id; gpayView.page = 0; showGpayExceptions().catch(err => notify(err.message, true)); }
     if (e.target.classList.contains('histUndo')) {
-      if (!confirm('Undo import batch ' + id + '? Its saved records and pending rows are removed. Edited records are protected.')) return;
+      if (!confirm(tr('Undo import batch {0}? Its saved records and pending rows are removed. Edited records are protected.', id))) return;
       try { await api('/api/import/undo', {method: 'POST', body: JSON.stringify({batch_id: id})}); await synchronizeWorkspace({quiet: true}); await showImportHistory(); notify('Batch undone.'); } catch (err) { notify(err.message, true); }
     }
   };
@@ -199,9 +200,9 @@ async function showGpayExceptions(result) {
   const sel = (v, cur) => v === cur ? 'selected' : '';
   area.innerHTML = `<div class="panel"><div class="eyebrow">STATEMENT IMPORT / REVIEW</div><h2>Pending transaction review</h2><p class="hint">Provider-neutral review queue. Only ${gpayView.limit} records are loaded at a time. Unspecified entries keep the original amount and stay out of income and expense totals until reclassified.</p>
 <div class="actions"><select id="gpayBatchSelect" aria-label="Select batch"><option value="0">All pending batches</option>${batches.map(b => `<option value="${b.id}" ${b.id === gpayLastBatch ? 'selected' : ''}>Batch ${b.id} · ${esc(provLabel(b.provider))} · ${esc(b.filename || b.created)} · ${b.pending} pending</option>`).join('')}</select><button class="btn secondary" id="gpayUndo">Undo selected batch</button><button class="btn secondary" id="gpayReload">Refresh</button><button class="btn secondary" id="gpayBatchAI">Classify visible with AI</button><button class="btn secondary" id="gpayHistory">Import history</button></div>
-<div class="actions"><input id="gpaySearch" aria-label="Search pending records" placeholder="Search description, date or reference" value="${esc(gpayView.search)}"><select id="gpayDirection"><option value="">Both directions</option><option value="incoming" ${sel('incoming', gpayView.direction)}>Incoming</option><option value="outgoing" ${sel('outgoing', gpayView.direction)}>Outgoing</option></select><select id="gpayConfidence"><option value="">Any confidence</option>${['high', 'medium', 'low'].map(v => `<option value="${v}" ${sel(v, gpayView.confidence)}>${v} confidence</option>`).join('')}</select><select id="gpayPageSize"><option value="25">25 per page</option><option value="50" ${gpayView.limit === 50 ? 'selected' : ''}>50 per page</option><option value="100" ${gpayView.limit === 100 ? 'selected' : ''}>100 per page</option></select></div>
+<div class="actions"><input id="gpaySearch" aria-label="Search pending records" placeholder="Search description, date or reference" value="${esc(gpayView.search)}"><select id="gpayDirection" aria-label="Direction"><option value="">Both directions</option><option value="incoming" ${sel('incoming', gpayView.direction)}>Incoming</option><option value="outgoing" ${sel('outgoing', gpayView.direction)}>Outgoing</option></select><select id="gpayConfidence" aria-label="Confidence"><option value="">Any confidence</option>${['high', 'medium', 'low'].map(v => `<option value="${v}" ${sel(v, gpayView.confidence)}>${v} confidence</option>`).join('')}</select><select id="gpayPageSize" aria-label="Rows per page"><option value="25">25 per page</option><option value="50" ${gpayView.limit === 50 ? 'selected' : ''}>50 per page</option><option value="100" ${gpayView.limit === 100 ? 'selected' : ''}>100 per page</option></select></div>
 <p class="hint" id="gpayStatus">${total} matching pending · ${totalAll} pending across batches · ${gpayView.selected.size} selected</p></div>
-${items.length ? `<div class="tablewrap"><table class="reviewtable"><thead><tr><th><input id="gpaySelectPage" type="checkbox" aria-label="Select visible"></th><th>Source</th><th>Transaction</th><th>Amount</th><th>Type</th><th>Category</th><th>Review</th></tr></thead><tbody>${items.map(x => `<tr data-gpay="${x.id}"><td><input type="checkbox" class="gpaySelect" ${gpayView.selected.has(x.id) ? 'checked' : ''}></td><td>${esc(provLabel(x.provider))}<div class="hint">page ${x.page}</div></td><td>${esc(x.date)} · ${esc(x.description)}<div class="hint"><span class="chip chip-${x.direction === 'incoming' ? 'ok' : 'neutral'}">${x.direction === 'incoming' ? '↓ incoming' : '↑ outgoing'}</span> <span class="chip chip-${x.confidence === 'high' ? 'ok' : x.confidence === 'low' ? 'bad' : 'warn'}">${esc(x.confidence || 'n/a')}</span>${x.ai ? ' <span class="chip chip-neutral">AI category</span>' : ''} ${esc(x.reason)}${x.ref ? ' · ref ' + esc(x.ref) : ''}</div></td><td>${fmt(x.amount_minor)}</td><td><select class="gpayType"><option value="unspecified">Unspecified</option>${['expense', 'income', 'transfer', 'refund'].map(v => `<option value="${v}" ${x.kind === v ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><select class="gpayCategory">${categories.map(v => `<option ${v === x.category ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></td><td><button class="btn secondary gpaySuggest">Ask AI</button> <button class="btn gpayApprove">Approve</button> <button class="btn secondary gpayReject">Reject</button></td></tr>`).join('')}</tbody></table></div>` : empty('✓', 'Nothing pending', 'Every record in this view has been approved or rejected.')}
+${items.length ? `<div class="tablewrap"><table class="reviewtable"><thead><tr><th scope="col"><input id="gpaySelectPage" type="checkbox" aria-label="Select visible"></th><th scope="col">Source</th><th scope="col">Transaction</th><th scope="col">Amount</th><th scope="col">Type</th><th scope="col">Category</th><th scope="col">Review</th></tr></thead><tbody>${items.map(x => `<tr data-gpay="${x.id}"><td><input type="checkbox" class="gpaySelect" aria-label="Select this row" ${gpayView.selected.has(x.id) ? 'checked' : ''}></td><td>${esc(provLabel(x.provider))}<div class="hint">page ${x.page}</div></td><td><span translate="no">${esc(fmtDate(x.date))} · ${esc(x.description)}</span><div class="hint"><span class="chip chip-${x.direction === 'incoming' ? 'ok' : 'neutral'}">${x.direction === 'incoming' ? '↓ incoming' : '↑ outgoing'}</span> <span class="chip chip-${x.confidence === 'high' ? 'ok' : x.confidence === 'low' ? 'bad' : 'warn'}">${esc(x.confidence || 'n/a')}</span>${x.ai ? ' <span class="chip chip-neutral">AI category</span>' : ''} <span>${esc(x.reason)}</span>${x.ref ? ' <span translate="no">· ref ' + esc(x.ref) + '</span>' : ''}</div></td><td>${fmt(x.amount_minor)}</td><td><select class="gpayType" aria-label="Type"><option value="unspecified">Unspecified</option>${['expense', 'income', 'transfer', 'refund'].map(v => `<option value="${v}" ${x.kind === v ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td><select class="gpayCategory" aria-label="Category">${categories.map(v => `<option value="${esc(v)}" ${v === x.category ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></td><td><button class="btn secondary gpaySuggest">Ask AI</button> <button class="btn gpayApprove">Approve</button> <button class="btn secondary gpayReject">Reject</button></td></tr>`).join('')}</tbody></table></div>` : empty('✓', 'Nothing pending', 'Every record in this view has been approved or rejected.')}
 <div class="panel"><div class="actions"><button class="btn secondary" id="gpayPrev" ${gpayView.page === 0 ? 'disabled' : ''}>Previous</button><span class="hint">Page ${gpayView.page + 1} of ${pages}</span><button class="btn secondary" id="gpayNext" ${gpayView.page >= pages - 1 ? 'disabled' : ''}>Next</button></div>
 <div class="actions"><select id="gpayPolicy" aria-label="Unknown type policy"><option value="unspecified" ${gpayView.policy === 'unspecified' ? 'selected' : ''}>Unknown types become Unspecified (kept out of totals)</option><option value="by_direction" ${gpayView.policy !== 'unspecified' ? 'selected' : ''}>Unknown types by direction: outgoing = expense, incoming = income</option></select></div>
 <div class="actions"><button class="btn secondary" id="gpayApproveSelected">Approve selected (${gpayView.selected.size})</button><button class="btn secondary" id="gpayRejectSelected">Reject selected</button><button class="btn" id="gpayApproveAll">Approve All in Batch</button></div>
@@ -225,7 +226,7 @@ ${items.length ? `<div class="tablewrap"><table class="reviewtable"><thead><tr><
   area.querySelector('#gpayUndo').onclick = async () => {
     const chosen = +area.querySelector('#gpayBatchSelect').value;
     if (!chosen) return notify('Select a specific batch to undo.', true);
-    if (!confirm('Undo imported records in batch ' + chosen + '? Edited records are protected.')) return;
+    if (!confirm(tr('Undo import batch {0}? Its saved records and pending rows are removed. Edited records are protected.', chosen))) return;
     try { await api('/api/import/undo', {method: 'POST', body: JSON.stringify({batch_id: chosen})}); gpayLastBatch = 0; gpayView.selected.clear(); await synchronizeWorkspace({quiet: true}); await showGpayExceptions(); notify('Batch undone.'); } catch (e) { notify(e.message, true); }
   };
   const bulk = async (selectedOnly, reject) => {
@@ -233,8 +234,8 @@ ${items.length ? `<div class="tablewrap"><table class="reviewtable"><thead><tr><
     if (!batch) return notify('Select one import batch before a bulk action.', true);
     if ((selectedOnly || reject) && !gpayView.selected.size) return notify('Select records first.', true);
     const count = selectedOnly || reject ? gpayView.selected.size : total, policy = gpayView.policy || 'by_direction';
-    const msg = reject ? `Reject ${count} pending record(s)? They will not be added to the ledger.`
-      : `Approve ${selectedOnly ? count : 'all'} pending record(s) in batch ${batch}? ${policy === 'by_direction' ? 'Unknown types will be recorded as expense (outgoing) or income (incoming); please make sure that is right for your statement.' : 'Unknown types will be stored as Unspecified and excluded from totals.'} This can be undone by batch unless records are edited.`;
+    const msg = reject ? tr('Reject {0} pending records? They will not be added to the ledger.', count)
+      : [tr('Approve {0} pending records in batch {1}?', count, batch), tr(policy === 'by_direction' ? 'Unknown types become an expense (outgoing) or income (incoming).' : 'Unknown types are stored as Unspecified and left out of the totals.'), tr('You can undo this per batch unless a record was edited.')].join('\n');
     if (!confirm(msg)) return;
     try {
       const r = await api('/api/import/bulk', {method: 'POST', body: JSON.stringify({batch_id: batch, policy, ...(reject ? {action: 'reject'} : {}), ...(selectedOnly || reject ? {ids: [...gpayView.selected].join(',')} : {})})});
@@ -291,5 +292,5 @@ if (token) pollJobs();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
   window.addEventListener('pagehide', () => { try { fetch('/api/bye', {method: 'POST', headers: hdr, body: '{}', keepalive: true}); } catch (e) {} });
   const b = document.querySelector('#quitApp'); if (!b) return;
-  b.onclick = async () => { if (!confirm('Quit Quillpenny and stop the local model?')) return; try { await fetch('/api/quit', {method: 'POST', headers: hdr, body: '{}'}); } catch (e) {} document.body.innerHTML = '<p style="padding:40px;font-family:sans-serif">Quillpenny has stopped. You can close this tab.</p>'; };
+  b.onclick = async () => { if (!confirm(tr('Quit Quillpenny and stop the local model?'))) return; try { await fetch('/api/quit', {method: 'POST', headers: hdr, body: '{}'}); } catch (e) {} document.body.innerHTML = '<p style="padding:40px">Quillpenny has stopped. You can close this tab.</p>'; };
 })();
