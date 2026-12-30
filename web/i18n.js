@@ -4,7 +4,7 @@
    changing parts ("Page {0} of {1}"). The page is translated as it is drawn, so the rest of the code stays in plain English.
    Anything inside translate="no" (names, descriptions and notes from the ledger) is left alone.
    See docs/TRANSLATING.md. */
-const I18N_LANGS={en:'English',hi:'हिन्दी'};
+const I18N_LANGS={en:'English',hi:'हिन्दी',es:'Español',fr:'Français',de:'Deutsch',pt:'Português',ar:'العربية',zh:'简体中文'};
 const I18N_ATTRS=['placeholder','aria-label','title'];
 let i18nDict=null,i18nPatterns=[],i18nLang='en';
 const i18nSeen=new WeakMap(); // node -> {key: {src,out}}
@@ -60,7 +60,7 @@ async function setLanguage(code){
     i18nPatterns.push({re:new RegExp('^'+re+'$'),order,out:v,start:k.split('{')[0],weight:k.replace(/\{\d\}/g,'').length});
   }
   i18nPatterns.sort((a,b)=>b.weight-a.weight); // the most specific sentence wins
-  document.documentElement.lang=code;
+  document.documentElement.lang=code;document.documentElement.dir=code==='ar'?'rtl':'ltr';
   i18nWalk(document.body);
 }
 if(typeof document!=='undefined')i18nObserver.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:I18N_ATTRS});

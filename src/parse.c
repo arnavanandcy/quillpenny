@@ -29,6 +29,7 @@ static int uni_strcasecmp(const char *a, const char *b) {
     }
 }
 #define UNI_MAX_TOK 12
+static TLS int uni_whole = 0; /* see UOpts.whole */
 
 /* ------------------------------------------------------------------ helpers */
 static int uni_ci_starts(const char *s, const char *w) {
@@ -75,7 +76,7 @@ void uni_normalize_line(char *s) {
         if (c == 0xe2 && (unsigned char)r[1] == 0x82 && (unsigned char)r[2] == 0xb9) {
             *w++ = '$';
             r += 2;
-        } else if (c == 0xe2 && (unsigned char)r[1] == 0x82 && (unsigned char)r[2] == 0xac) { /* euro */
+        } else if (c == 0xe2 && (unsigned char)r[1] == 0x82 && (unsigned char)r[2] >= 0xa0 && (unsigned char)r[2] <= 0xbf) { /* euro, won, rouble, lira, naira, peso... */
             *w++ = '$';
             r += 2;
         } else if (c == 0xe2 && (unsigned char)r[1] == 0x88 && (unsigned char)r[2] == 0x92) { /* minus sign */
@@ -289,6 +290,17 @@ void uni_localize_numbers(char *text) {
         *w++ = *r;
     }
     *w = 0;
+    if (uni_whole) /* "1.200.000" is a whole number with dots between the thousands */
+        for (char *p = text; *p; p++) {
+            if (!uni_dig(*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '.' || p[-1] == ','))) continue;
+            int n = 0, lead;
+            while (uni_dig(p[n])) n++;
+            lead = n;
+            while (lead <= 3 && p[n] == '.' && uni_dig(p[n + 1]) && uni_dig(p[n + 2]) && uni_dig(p[n + 3]) && !uni_dig(p[n + 4])) n += 4;
+            if (n > lead && !((p[n] == ',' || p[n] == '.') && uni_dig(p[n + 1])))
+                for (int i = lead; i < n; i += 4) p[i] = ',';
+            p += n - 1;
+        }
     int comma = 0, point = 0;
     for (const char *p = text; *p; p++) {
         if (!uni_dig(*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '.' || p[-1] == ','))) continue;
@@ -366,7 +378,7 @@ static int uni_scan_amt(const char *s, UTok *t) {
     }
     if (!isdigit((unsigned char)*p)) return 0;
     char buf[48];
-    int n = 0, digits = 0;
+    int n = 0, digits = 0, grouped = 0;
     while ((isdigit((unsigned char)*p) || *p == ',') && n < 30) {
         if (*p == ',' && (!digits || p[1] == ',' || !isdigit((unsigned char)p[1]))) {
             if (p[1] == '.' || !isdigit((unsigned char)p[1])) break;
@@ -374,7 +386,7 @@ static int uni_scan_amt(const char *s, UTok *t) {
         if (*p != ',') {
             buf[n++] = *p;
             digits++;
-        }
+        } else grouped = isdigit((unsigned char)p[2]) && isdigit((unsigned char)p[3]);
         p++;
     }
     int has_dec = 0;
@@ -386,7 +398,7 @@ static int uni_scan_amt(const char *s, UTok *t) {
         has_dec = 1;
     } else if (*p == '.' && isdigit((unsigned char)p[1])) return 0; /* 1.5, 1.234, dotted dates */
     buf[n] = 0;
-    if (!has_dec && !cur) return 0;
+    if (!has_dec && !cur && !(uni_whole && grouped)) return 0;
     if (digits > 13) return 0;
     if (*p == '.' || *p == '/' || *p == '%' || *p == ':') return 0;
     /* suffixes: Cr / Dr / trailing minus / closing parenthesis */
@@ -560,6 +572,22 @@ static int uni_assign_col(const UCols *cols, int start, int end) {
     return bestd <= 14 ? best : 0;
 }
 
+/* A bare whole number such as "850" counts as money only when it ends under a money column. */
+static int uni_scan_whole(const char *p, int start, const UCols *cols, UTok *t) {
+    int neg = *p == '-', n = neg;
+    if (!uni_whole || !cols->valid) return 0;
+    while (isdigit((unsigned char)p[n]) && n < 13) n++;
+    if (n == neg || (p[n] && p[n] != ' ')) return 0;
+    for (int i = 0; i < cols->n; i++) {
+        if (cols->c[i].type < UC_DEBIT || abs(start + n - cols->c[i].end) > 3) continue;
+        memset(t, 0, sizeof *t);
+        t->paise = atoll(p + neg) * 100;
+        t->neg = neg;
+        t->zero = t->paise == 0;
+        return n;
+    }
+    return 0;
+}
 /* ------------------------------------------------------------ row detection */
 /* A row starts with [serial] date. Returns the offset just after the date(s). */
 /* Statement period used to complete dates printed without a year; ymd = 0 means "do not accept such dates". */
@@ -722,6 +750,7 @@ static void uni_block_line(UBlock *b, const char *line, int from, const UCols *c
         if (p >= end) break;
         UTok t;
         int n = ((p == line || p[-1] == ' ' || p[-1] == '(') ? uni_scan_amt(p, &t) : 0);
+        if (n <= 0 && (p == line || p[-1] == ' ')) n = uni_scan_whole(p, (int)(p - line), cols, &t);
         if (n > 0 && p + n <= end + 0) {
             t.start = (int)(p - line);
             t.end = (int)(p + n - line);
@@ -1506,6 +1535,7 @@ static int uni_short_evidence(const char *text, int *dmy, int fallback) {
 }
 int uni_parse_generic_opts(char *text, URow *rows, int cap, UReport *rep, const UOpts *opts) {
     int ambiguous = 0, fallback = opts ? opts->fallback : 1, order = opts ? opts->order : -1;
+    uni_whole = opts && opts->whole;
     uni_localize_numbers(text);
     int dmy = order >= 0 ? order : uni_detect_dmy(text, fallback, &ambiguous);
     int end = uni_latest_date(text, dmy);

@@ -5,7 +5,7 @@ static unsigned long long rs = 88172645463325252ULL;
 static unsigned rnd(void) { rs ^= rs << 13; rs ^= rs >> 7; rs ^= rs << 17; return (unsigned)(rs >> 11); }
 int main(int argc, char **argv) {
     static const char *P[] = {"<STMTTRN>", "</STMTTRN>", "<Ntry>", "</Ntry>", "<Amt Ccy=\"EUR\">", ":61:", ":86:", "?20", "?32", "^\n", "\n!Type:Bank\n", "&#1234567;", "&amp;", "<", ">", "\n-", ",", "RD", "D31/12/99"};
-    URow *rows = malloc(sizeof(URow) * 2000); UReport rep; UOpts o = {-1, 1}; char cur[4]; long long total = 0, valid = 0;
+    URow *rows = malloc(sizeof(URow) * 2000); UReport rep; UOpts o = {-1, 1, 0}; char cur[4]; long long total = 0, valid = 0;
     for (int f = 1; f < argc; f++) {
         FILE *fp = fopen(argv[f], "rb"); if (!fp) { printf("missing %s\n", argv[f]); return 1; }
         char seed[20000]; size_t n = fread(seed, 1, sizeof seed - 1, fp); fclose(fp); seed[n] = 0;

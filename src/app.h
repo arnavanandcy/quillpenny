@@ -16,6 +16,7 @@
 #include "formats.h"
 #include "ai.h"
 #include "ai_jobs.h"
+#include "accounts.h"
 #include "store.h"
 #include "jobs.h"
 #include "life.h"

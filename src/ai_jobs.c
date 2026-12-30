@@ -119,12 +119,17 @@ void ai_report_async(void) {
     }
     char prompt[12000], cur[16];
     prefs_get("currency", cur, sizeof cur);
-    long long net = income - expenses + refunds;
-    int pos = snprintf(prompt, sizeof prompt, "Write a concise personal financial summary in plain English using only these verified %s amounts. Income %s %lld.%02lld, expenses %s %lld.%02lld, refunds %s %lld.%02lld, net %s %s%lld.%02lld. Do not invent amounts or transactions. /no_think Answer directly without reasoning text. Top spending categories: ", cur, cur, income / 100, income % 100, cur, expenses / 100, expenses % 100, cur, refunds / 100, refunds % 100, cur, net < 0 ? "-" : "", llabs(net) / 100, llabs(net) % 100);
+    char t1[48], t2[48], t3[48], t4[48];
+    money_text(t1, sizeof t1, cur, income);
+    money_text(t2, sizeof t2, cur, expenses);
+    money_text(t3, sizeof t3, cur, refunds);
+    money_text(t4, sizeof t4, cur, income - expenses + refunds);
+    int pos = snprintf(prompt, sizeof prompt, "Write a concise personal financial summary in plain English using only these verified %s amounts. Income %s, expenses %s, refunds %s, net %s. Do not invent amounts or transactions. /no_think Answer directly without reasoning text. Top spending categories: ", cur, t1, t2, t3, t4);
     if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor) FROM transactions WHERE type='expense' GROUP BY category ORDER BY SUM(amount_minor) DESC LIMIT 12", -1, &q, 0) == SQLITE_OK) {
         while (sqlite3_step(q) == SQLITE_ROW && pos < (int)sizeof(prompt) - 250) {
             long long a = sqlite3_column_int64(q, 1);
-            pos += snprintf(prompt + pos, sizeof(prompt) - pos, "%s %s %lld.%02lld; ", sqlite3_column_text(q, 0), cur, a / 100, llabs(a % 100));
+            money_text(t1, sizeof t1, cur, a);
+            pos += snprintf(prompt + pos, sizeof(prompt) - pos, "%s %s; ", sqlite3_column_text(q, 0), t1);
         }
         sqlite3_finalize(q);
     }

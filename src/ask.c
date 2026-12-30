@@ -1,4 +1,4 @@
-/* The three suggestion buttons on the Insights page.
+/* The suggestion buttons on the Insights page.
 
    Every number is calculated here with SQL and integer arithmetic. The local model, when it is running, only receives the
    finished sentences and is asked to explain them. The page shows the calculated facts first in any case.
@@ -29,7 +29,7 @@ static void fact(Facts *f, const char *tpl, const char *spec, ...) {
         sb_addf(&f->json, "{\"%c\":", spec[i]);
         if (spec[i] == 'm') {
             long long v = va_arg(ap, long long);
-            snprintf(args[i], sizeof args[i], "%s %lld.%02lld", f->cur, v / 100, v % 100);
+            money_text(args[i], sizeof args[i], f->cur, v);
             sb_addf(&f->json, "%lld", v);
         } else if (spec[i] == 'n' || spec[i] == 'p') {
             int v = va_arg(ap, int);
@@ -69,8 +69,8 @@ static void month_add(const char *m, int delta, char out[8]) {
 }
 static int pct(long long part, long long whole) { return whole > 0 ? (int)((part * 200 + whole) / (whole * 2)) : 0; }
 
-#define SPENT "SELECT COALESCE(SUM(amount_minor),0) FROM transactions WHERE type='expense' AND substr(date,1,7)=?"
-#define EARNED "SELECT COALESCE(SUM(amount_minor),0) FROM transactions WHERE type='income' AND substr(date,1,7)=?"
+#define SPENT "SELECT COALESCE(SUM(amount_minor),0) FROM ask_tx WHERE type='expense' AND substr(date,1,7)=?"
+#define EARNED "SELECT COALESCE(SUM(amount_minor),0) FROM ask_tx WHERE type='income' AND substr(date,1,7)=?"
 #define SPENT_IN SPENT " AND category=?"
 
 static void ask_top(Facts *f, const char *m, const char *prev) {
@@ -78,7 +78,7 @@ static void ask_top(Facts *f, const char *m, const char *prev) {
     fact(f, "You spent {0} in {1}.", "md", total, m);
     sqlite3_stmt *q = NULL;
     char top[200] = "";
-    if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor),COUNT(*) FROM transactions WHERE type='expense' AND substr(date,1,7)=? GROUP BY category ORDER BY 2 DESC,1 LIMIT 5", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor),COUNT(*) FROM ask_tx WHERE type='expense' AND substr(date,1,7)=? GROUP BY category ORDER BY 2 DESC,1 LIMIT 5", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         while (sqlite3_step(q) == SQLITE_ROW) {
             const char *c = (const char *)sqlite3_column_text(q, 0);
@@ -92,7 +92,7 @@ static void ask_top(Facts *f, const char *m, const char *prev) {
     if (q) sqlite3_finalize(q);
     if (!top[0]) return;
     q = NULL;
-    if (sqlite3_prepare_v2(db, "SELECT description,amount_minor FROM transactions WHERE type='expense' AND substr(date,1,7)=? AND category=? ORDER BY amount_minor DESC,id LIMIT 1", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT description,amount_minor FROM ask_tx WHERE type='expense' AND substr(date,1,7)=? AND category=? ORDER BY amount_minor DESC,id LIMIT 1", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, top, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(q) == SQLITE_ROW) fact(f, "The largest single payment in {0} was {1} to \"{2}\".", "cms", top, (long long)sqlite3_column_int64(q, 1), sqlite3_column_text(q, 0));
@@ -113,7 +113,7 @@ static void ask_compare(Facts *f, const char *m, const char *prev) {
     else if (s0) fact(f, s1 > s0 ? "That is {0} more ({1})." : "That is {0} less ({1}).", "mp", llabs(s1 - s0), pct(llabs(s1 - s0), s0));
     fact(f, "Income was {0} in {1} and {2} in {3}.", "mdmd", i1, m, i0, prev);
     sqlite3_stmt *q = NULL;
-    const char *sql = "SELECT category,SUM(CASE WHEN substr(date,1,7)=?1 THEN amount_minor ELSE 0 END) a,SUM(CASE WHEN substr(date,1,7)=?2 THEN amount_minor ELSE 0 END) b FROM transactions WHERE type='expense' AND substr(date,1,7) IN (?1,?2) GROUP BY category HAVING a!=b ORDER BY abs(a-b) DESC,category LIMIT 4";
+    const char *sql = "SELECT category,SUM(CASE WHEN substr(date,1,7)=?1 THEN amount_minor ELSE 0 END) a,SUM(CASE WHEN substr(date,1,7)=?2 THEN amount_minor ELSE 0 END) b FROM ask_tx WHERE type='expense' AND substr(date,1,7) IN (?1,?2) GROUP BY category HAVING a!=b ORDER BY abs(a-b) DESC,category LIMIT 4";
     if (sqlite3_prepare_v2(db, sql, -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, prev, -1, SQLITE_TRANSIENT);
@@ -135,8 +135,8 @@ static void ask_save(Facts *f, const char *m) {
     sqlite3_stmt *q = NULL;
     int before = f->n;
     /* categories above their own average of the three months before (months without records are not counted) */
-    int months = (int)sum_of("SELECT COUNT(DISTINCT substr(date,1,7)) FROM transactions WHERE type='expense' AND substr(date,1,7) BETWEEN ? AND ?", from, to, NULL);
-    const char *sql = "SELECT category,SUM(CASE WHEN substr(date,1,7)=?1 THEN amount_minor ELSE 0 END) a,SUM(CASE WHEN substr(date,1,7)!=?1 THEN amount_minor ELSE 0 END)/?4 b FROM transactions WHERE type='expense' AND substr(date,1,7) BETWEEN ?2 AND ?1 GROUP BY category HAVING b>0 AND a*10>b*11 ORDER BY a-b DESC LIMIT 3";
+    int months = (int)sum_of("SELECT COUNT(DISTINCT substr(date,1,7)) FROM ask_tx WHERE type='expense' AND substr(date,1,7) BETWEEN ? AND ?", from, to, NULL);
+    const char *sql = "SELECT category,SUM(CASE WHEN substr(date,1,7)=?1 THEN amount_minor ELSE 0 END) a,SUM(CASE WHEN substr(date,1,7)!=?1 THEN amount_minor ELSE 0 END)/?4 b FROM ask_tx WHERE type='expense' AND substr(date,1,7) BETWEEN ?2 AND ?1 GROUP BY category HAVING b>0 AND a*10>b*11 ORDER BY a-b DESC LIMIT 3";
     if (months > 0 && sqlite3_prepare_v2(db, sql, -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, from, -1, SQLITE_TRANSIENT);
@@ -148,25 +148,52 @@ static void ask_save(Facts *f, const char *m) {
     }
     if (q) sqlite3_finalize(q);
     q = NULL;
-    if (sqlite3_prepare_v2(db, "SELECT b.category,b.limit_minor,SUM(t.amount_minor) s FROM budgets b JOIN transactions t ON t.category=b.category AND t.type='expense' AND substr(t.date,1,7)=b.month WHERE b.month=? GROUP BY b.id HAVING s>b.limit_minor ORDER BY s-b.limit_minor DESC LIMIT 3", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT b.category,b.limit_minor,SUM(t.amount_minor) s FROM budgets b JOIN ask_tx t ON t.category=b.category AND t.type='expense' AND substr(t.date,1,7)=b.month WHERE b.month=? GROUP BY b.id HAVING s>b.limit_minor ORDER BY s-b.limit_minor DESC LIMIT 3", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         while (sqlite3_step(q) == SQLITE_ROW) fact(f, "{0} is over its budget of {1} by {2}.", "cmm", sqlite3_column_text(q, 0), (long long)sqlite3_column_int64(q, 1), (long long)(sqlite3_column_int64(q, 2) - sqlite3_column_int64(q, 1)));
     }
     if (q) sqlite3_finalize(q);
     q = NULL;
-    if (sqlite3_prepare_v2(db, "SELECT description,COUNT(*) c,SUM(amount_minor) FROM transactions WHERE type='expense' AND substr(date,1,7)=? AND category NOT IN ('Bills','Education','Health') GROUP BY lower(description) HAVING c>=3 ORDER BY 3 DESC LIMIT 2", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT description,COUNT(*) c,SUM(amount_minor) FROM ask_tx WHERE type='expense' AND substr(date,1,7)=? AND category NOT IN ('Bills','Education','Health') GROUP BY lower(description) HAVING c>=3 ORDER BY 3 DESC LIMIT 2", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         while (sqlite3_step(q) == SQLITE_ROW) fact(f, "You paid \"{0}\" {1} times, {2} in total. Skipping one in three saves about {3}.", "snmm", sqlite3_column_text(q, 0), sqlite3_column_int(q, 1), (long long)sqlite3_column_int64(q, 2), (long long)sqlite3_column_int64(q, 2) / 3);
     }
     if (q) sqlite3_finalize(q);
     q = NULL;
     /* day-to-day categories only: rent, fees and medicine are not things to "cut by 10%" */
-    if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor) FROM transactions WHERE type='expense' AND substr(date,1,7)=? AND category IN ('Food','Shopping','Entertainment','Travel') GROUP BY category ORDER BY 2 DESC LIMIT 1", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor) FROM ask_tx WHERE type='expense' AND substr(date,1,7)=? AND category IN ('Food','Shopping','Entertainment','Travel') GROUP BY category ORDER BY 2 DESC LIMIT 1", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, m, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(q) == SQLITE_ROW) fact(f, "{0} is your largest day-to-day category at {1}. Cutting it by 10% saves {2} a month.", "cmm", sqlite3_column_text(q, 0), (long long)sqlite3_column_int64(q, 1), (long long)sqlite3_column_int64(q, 1) / 10);
     }
     if (q) sqlite3_finalize(q);
     if (f->n == before) fact(f, "Nothing stands out: no category is above its average or over budget.", "");
+}
+/* Payments that repeat every month at about the same amount: seen in three or more months, about once a month, the largest at
+   most a quarter above the smallest, and still paid in the last two months. */
+static void ask_recurring(Facts *f, const char *m) {
+    char from[8], recent[8];
+    long long total = 0;
+    int n = 0;
+    month_add(m, -11, from);
+    month_add(m, -1, recent);
+    sqlite3_stmt *q = NULL;
+    if (sqlite3_prepare_v2(db, "SELECT description,COUNT(DISTINCT substr(date,1,7)) k,SUM(amount_minor)/COUNT(*) a FROM ask_tx WHERE type='expense' AND substr(date,1,7) BETWEEN ? AND ? GROUP BY lower(description) HAVING k>=3 AND COUNT(*)<=k+k/3 AND MAX(amount_minor)*4<=MIN(amount_minor)*5 AND MAX(substr(date,1,7))>=? ORDER BY a DESC", -1, &q, 0) == SQLITE_OK) {
+        sqlite3_bind_text(q, 1, from, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(q, 2, m, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(q, 3, recent, -1, SQLITE_TRANSIENT);
+        while (sqlite3_step(q) == SQLITE_ROW) {
+            long long a = sqlite3_column_int64(q, 2);
+            if (++n <= 12) fact(f, "{0}: about {1} a month, paid in {2} months.", "smn", sqlite3_column_text(q, 0), a, sqlite3_column_int(q, 1));
+            total += a;
+        }
+    }
+    if (q) sqlite3_finalize(q);
+    if (!n) {
+        fact(f, "No payment repeats every month at about the same amount.", "");
+        return;
+    }
+    fact(f, "Together: about {0} a month, or {1} a year.", "mm", total, total * 12);
+    fact(f, "Check whether you still use each of them.", "");
 }
 static int explain(Facts *f, const char *question) {
     SBuf u = {0}, p = {0};
@@ -192,14 +219,26 @@ int ask_api(const char *path, const char *method, const char *body) {
         error("Choose a month.");
         return 1;
     }
-    const char *q = !strcmp(what, "save") ? "Help me save more." : !strcmp(what, "top")   ? "Which category has the most spending?"
-                                                               : !strcmp(what, "compare") ? "Compare this month with the previous month."
-                                                                                          : NULL;
+    const char *q = !strcmp(what, "save") ? "Help me save more." : !strcmp(what, "top")     ? "Which category has the most spending?"
+                                                               : !strcmp(what, "compare")   ? "Compare this month with the previous month."
+                                                               : !strcmp(what, "recurring") ? "Which payments repeat every month?"
+                                                                                            : NULL;
     if (!q) {
         error("Choose one of the suggested questions.");
         return 1;
     }
-    if (!sum_of("SELECT COUNT(*) FROM transactions WHERE type IN ('expense','income') AND substr(date,1,7)=?", m, NULL, NULL)) {
+    /* The questions read this view: the whole ledger or one account. The id is a number, never text from the request. */
+    char acct[24], view[600];
+    field(body, "account_id", acct, sizeof acct);
+    long long account = atoll(acct);
+    execsql("DROP VIEW IF EXISTS temp.ask_tx");
+    if (account > 0) snprintf(view, sizeof view, "CREATE TEMP VIEW ask_tx AS SELECT t.* FROM main.transactions t WHERE %s=%lld", TX_ACCOUNT, account);
+    else snprintf(view, sizeof view, "CREATE TEMP VIEW ask_tx AS SELECT * FROM main.transactions");
+    if (!execsql(view)) {
+        error("Could not read the ledger.");
+        return 1;
+    }
+    if (!sum_of("SELECT COUNT(*) FROM ask_tx WHERE type IN ('expense','income') AND substr(date,1,7)=?", m, NULL, NULL)) {
         error("There are no transactions in this month.");
         return 1;
     }
@@ -209,6 +248,7 @@ int ask_api(const char *path, const char *method, const char *body) {
     month_add(m, -1, prev);
     if (!strcmp(what, "top")) ask_top(&f, m, prev);
     else if (!strcmp(what, "compare")) ask_compare(&f, m, prev);
+    else if (!strcmp(what, "recurring")) ask_recurring(&f, m);
     else ask_save(&f, m);
     int explaining = (!strcmp(ex, "1") || !strcmp(ex, "true")) && explain(&f, q);
     SBuf out = {0};

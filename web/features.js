@@ -4,8 +4,8 @@
 /* ------------------------------------------------------------- formatting */
 /* Month and day names follow the interface language; order and separators follow the chosen number format. */
 function dateLocale(){
-  if(prefs.language==='hi')return 'hi-IN-u-nu-latn';
-  return String(prefs.locale).startsWith(prefs.language)?prefs.locale:prefs.language==='en'?'en-GB':prefs.language;
+  const own=String(prefs.locale).split('-')[0]===prefs.language;
+  return fullLocale(own?prefs.locale:prefs.language==='en'?'en-GB':prefs.language==='pt'?'pt-BR':prefs.language);
 }
 function fmtDate(iso,opt){
   const m=/^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(String(iso));if(!m)return String(iso);
@@ -13,16 +13,29 @@ function fmtDate(iso,opt){
   const o=opt||(m[3]?{day:'2-digit',month:'short',year:'numeric'}:{month:'long',year:'numeric'});
   try{return new Intl.DateTimeFormat(dateLocale(),{...o,timeZone:'UTC'}).format(d)}catch(e){return String(iso)}
 }
-const CURRENCY_LIST=['INR','USD','EUR','GBP','AUD','CAD','SGD','AED','CHF','ZAR','NZD','CNY','SEK','NOK','DKK','PLN','MXN','BRL','HKD','THB'];
-const LOCALE_LIST=['en-IN','en-US','en-GB','de-DE','fr-FR','es-ES','it-IT','pl-PL','pt-BR','sv-SE','de-CH','en-ZA'];
-const LOCALE_FOR={INR:'en-IN',USD:'en-US',EUR:'de-DE',GBP:'en-GB',AUD:'en-GB',CAD:'en-US',SGD:'en-GB',AED:'en-GB',CHF:'de-CH',ZAR:'en-ZA',NZD:'en-GB',CNY:'en-US',SEK:'sv-SE',NOK:'sv-SE',DKK:'de-DE',PLN:'pl-PL',MXN:'en-US',BRL:'pt-BR',HKD:'en-US',THB:'en-GB'};
+/* The server owns the list of currencies (src/prefs.c). The common ones come first. */
+const COMMON=['INR','USD','EUR','GBP','JPY','CNY','AUD','CAD','CHF','SGD','AED','SAR','BRL','MXN','ZAR'];
+function currencyList(){const all=String(prefs.currencies||'').split(' ').filter(Boolean);return all.length?all:COMMON}
+const LOCALE_LIST=['en-IN','en-US','en-GB','de-DE','fr-FR','es-ES','pt-BR','de-CH','sv-SE','ar-EG','zh-CN','ja-JP'];
+const LOCALE_SPECIAL={EUR:'de-DE',XOF:'fr-SN',XAF:'fr-CM',XPF:'fr-PF',XCD:'en-AG',XCG:'nl-CW',CHF:'de-CH',CAD:'en-CA',INR:'en-IN',ZAR:'en-ZA'};
+/* The number format used where a currency comes from: its first two letters are the country. */
+function localeFor(code){
+  if(LOCALE_SPECIAL[code])return LOCALE_SPECIAL[code];
+  try{const cc=code.slice(0,2),l=new Intl.Locale('und-'+cc).maximize().language+'-'+cc;return Intl.NumberFormat.supportedLocalesOf([l]).length?l:'en-GB'}catch(e){return 'en-GB'}
+}
+/* Selects the format in a list, adding it when it is not there yet. */
+function pickLocale(select,code){const l=localeFor(code);if(![...select.options].some(o=>o.value===l))select.insertAdjacentHTML('afterbegin',`<option value="${l}" translate="no">${esc(localeSample(l))}</option>`);select.value=l}
 function currencyName(code){try{return new Intl.DisplayNames([prefs.language],{type:'currency'}).of(code)}catch(e){return code}}
 function localeSample(l){
+  l=fullLocale(l);
   const n=new Intl.NumberFormat(l,{minimumFractionDigits:2}).format(1234567.89);
   return n+' · '+new Intl.DateTimeFormat(l,{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(2026,11,31)));
 }
 const optionList=(items,current)=>items.map(([v,l,raw])=>`<option value="${esc(v)}" ${v===current?'selected':''} ${raw?'translate="no"':''}>${esc(l)}</option>`).join('');
-const currencyOptions=()=>optionList(CURRENCY_LIST.map(c=>[c,c+' — '+currencyName(c),1]),prefs.currency);
+function currencyOptions(){
+  const all=currencyList(),row=c=>[c,c+' — '+currencyName(c),1];
+  return `<optgroup label="${esc(tr('Common'))}">${optionList(COMMON.map(row),prefs.currency)}</optgroup><optgroup label="${esc(tr('All currencies'))}">${optionList(all.filter(c=>!COMMON.includes(c)).map(row),prefs.currency)}</optgroup>`;
+}
 const localeOptions=()=>optionList((LOCALE_LIST.includes(prefs.locale)?LOCALE_LIST:[prefs.locale,...LOCALE_LIST]).map(l=>[l,localeSample(l),1]),prefs.locale);
 const languageOptions=()=>optionList(Object.entries(I18N_LANGS).map(([k,v])=>[k,v,1]),prefs.language);
 
@@ -30,7 +43,7 @@ const languageOptions=()=>optionList(Object.entries(I18N_LANGS).map(([k,v])=>[k,
 async function applyPrefs(p){Object.assign(prefs,p);applyTheme(prefs.theme);try{await setLanguage(prefs.language)}catch(e){notify(e.message,true)}updateTitle()}
 async function savePrefs(change){await applyPrefs(await api('/api/prefs',{method:'POST',body:JSON.stringify(change)}))}
 function updateTitle(){
-  const names={overview:'Overview',ledger:'Ledger',import:'Import',insights:'Insights',budgets:'Budgets',settings:'Settings'};
+  const names={overview:'Overview',ledger:'Ledger',import:'Import',insights:'Insights',budgets:'Budgets',accounts:'Accounts',settings:'Settings'};
   document.title=(profile?tr(names[page])+' — ':'')+'Quillpenny';
 }
 function prefsPanel(){
@@ -46,7 +59,7 @@ function prefsPanel(){
 const dateOrderOptions=v=>optionList([['auto','Detect day and month'],['dmy','Day/month (31/12)'],['mdy','Month/day (12/31)']],v);
 function wirePrefs(){
   const f=document.querySelector('#prefsform');if(!f)return;
-  f.elements.currency.onchange=()=>{const l=LOCALE_FOR[f.elements.currency.value];if(l)f.elements.locale.value=l};
+  f.elements.currency.onchange=()=>pickLocale(f.elements.locale,f.elements.currency.value);
   f.onsubmit=async e=>{e.preventDefault();try{await savePrefs(Object.fromEntries(new FormData(f)));settings();installSectionMotion();updateRuler();notify('Preferences saved.')}catch(err){notify(err.message,true)}};
 }
 
@@ -114,14 +127,14 @@ function decodeBytes(buf){try{return new TextDecoder('utf-8',{fatal:true}).decod
 async function readTextFile(file){return decodeBytes(await file.arrayBuffer())}
 
 /* ------------------------------------------------------ suggested questions */
-const ASK=[['save','Help me save more'],['top','Which category has the most spending?'],['compare','Compare with the previous month']];
-let askMonth='',askLast=null,askSeq=0;
+const ASK=[['save','Help me save more'],['top','Which category has the most spending?'],['compare','Compare with the previous month'],['recurring','Which payments repeat every month?']];
+let askAccount=0,askMonth='',askLast=null,askSeq=0;
 function askMonths(){return [...new Set(tx.filter(t=>t.type==='expense'||t.type==='income').map(t=>t.date.slice(0,7)))].sort().reverse()}
 function askPanel(){
   const months=askMonths();
   if(!months.length)return empty('?','No questions yet','Record or import transactions, then ask about a month.');
   if(!months.includes(askMonth))askMonth=months[0];
-  return `<div class="panel"><label class="field ask-month">Month<select id="askMonth">${optionList(months.map(m=>[m,fmtDate(m),1]),askMonth)}</select></label><div class="actions ask-buttons">${ASK.map(([k,l])=>`<button class="btn secondary ask" type="button" data-ask="${k}">${l}</button>`).join('')}</div><div id="askResult" aria-live="polite"></div></div>`;
+  return `<div class="panel"><div class="ask-choice"><label class="field ask-month">Month<select id="askMonth">${optionList(months.map(m=>[m,fmtDate(m),1]),askMonth)}</select></label>${accountField('askAccount','Account',askAccount,'All accounts','ask-month')}</div><div class="actions ask-buttons">${ASK.map(([k,l])=>`<button class="btn secondary ask" type="button" data-ask="${k}">${l}</button>`).join('')}</div><div id="askResult" aria-live="polite"></div></div>`;
 }
 function factHtml(f){
   const args=f.a.map(x=>x.m!==undefined?fmt(x.m):x.p!==undefined?x.p+'%':x.n!==undefined?String(x.n):x.d!==undefined?fmtDate(x.d):x.c!==undefined?tr(x.c):x.s);
@@ -137,7 +150,7 @@ async function ask(question){
   document.querySelectorAll('.ask').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ask===question)));
   try{
     const ai=await api('/api/ai/status').catch(()=>({}));
-    const r=await api('/api/ask',{method:'POST',body:JSON.stringify({question,month:askMonth,explain:ai.state==='ready'&&!aiJobPending?1:0})});
+    const r=await api('/api/ask',{method:'POST',body:JSON.stringify({question,month:askMonth,account_id:askAccount,explain:ai.state==='ready'&&!aiJobPending?1:0})});
     if(seq!==askSeq)return;
     askLast={question,month:askMonth};
     box.innerHTML=`<ul class="facts" translate="no">${r.facts.map(f=>`<li>${factHtml(f)}</li>`).join('')}</ul><p class="hint">Calculated from your ledger.</p>${r.explaining?'<div class="report-document" id="askAi"><p class="hint">The local AI is writing an explanation…</p></div>':ai.state==='ready'?'<p class="hint">The local AI is busy, so only the calculated facts are shown.</p>':'<p class="hint">Start the offline AI below to get an explanation in words as well. It is optional.</p>'}`;
@@ -153,6 +166,7 @@ async function ask(question){
 function wireAsk(){
   const m=document.querySelector('#askMonth');if(!m)return;
   m.onchange=()=>{askMonth=m.value;if(askLast)ask(askLast.question)};
+  const acc=document.querySelector('#askAccount');if(acc)acc.onchange=()=>{askAccount=+acc.value;if(askLast)ask(askLast.question)};
   document.querySelectorAll('.ask').forEach(b=>b.onclick=()=>ask(b.dataset.ask));
   if(askLast&&askMonths().includes(askLast.month))ask(askLast.question);
 }
@@ -186,7 +200,7 @@ function onboarding(){
   const redraw=async change=>{const nick=e.nickname.value;try{await savePrefs(change)}catch(err){notify(err.message,true)}onboarding();document.querySelector('#onboard').elements.nickname.value=nick};
   e.language.onchange=()=>redraw({language:e.language.value});
   e.theme.onchange=()=>savePrefs({theme:e.theme.value}).catch(err=>notify(err.message,true));
-  e.currency.onchange=()=>{const l=LOCALE_FOR[e.currency.value];if(l)e.locale.value=l};
+  e.currency.onchange=()=>pickLocale(e.locale,e.currency.value);
   const finish=async nick=>{await savePrefs({language:e.language.value,theme:e.theme.value,currency:e.currency.value,locale:e.locale.value,setup_done:'1'});await api('/api/profile',{method:'POST',body:JSON.stringify({nickname:nick})})};
   f.onsubmit=async ev=>{ev.preventDefault();try{await finish(e.nickname.value);await refresh();goto('overview')}catch(err){notify(err.message,true)}};
   document.querySelector('#setupRestore').onchange=async ev=>{const file=ev.target.files[0];ev.target.value='';try{if(await restoreBackup(file)){await savePrefs({setup_done:'1'});goto('overview')}}catch(err){notify(err.message,true)}};
