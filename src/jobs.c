@@ -641,17 +641,30 @@ static void uni_result_json(char *out, size_t cap, const UCommit *r, const URepo
              r->batch_id, r->detected, r->imported, r->held, r->duplicates, r->invalid, provider, route, rep ? rep->status : "", notes, rep ? rep->pages : 0, rep ? rep->sum_credit : 0, rep ? rep->sum_debit : 0, categorized);
 }
 
+/* The choice made for this import wins, then the saved preference, then detection (US locale: month first when undecided). */
+static UOpts job_date_opts(const char *order) {
+    char pref[16], locale[24];
+    UOpts o = {-1, 1};
+    prefs_get("date_order", pref, sizeof pref);
+    prefs_get("locale", locale, sizeof locale);
+    if (!strcmp(locale, "en-US")) o.fallback = 0;
+    if (!strcmp(order, "dmy") || !strcmp(order, "mdy")) snprintf(pref, sizeof pref, "%s", order);
+    if (!strcmp(pref, "dmy")) o.order = 1;
+    else if (!strcmp(pref, "mdy")) o.order = 0;
+    return o;
+}
 static void job_process(sqlite3 *c, long long id) {
     sqlite3_stmt *q = NULL;
-    char file_type[16] = "", filename[300] = "", doc_hash[136] = "";
+    char file_type[16] = "", filename[300] = "", doc_hash[136] = "", order[8] = "auto";
     int use_ai = 1;
-    if (sqlite3_prepare_v2(c, "SELECT file_type,filename,doc_hash,use_ai FROM import_jobs WHERE id=?", -1, &q, 0) != SQLITE_OK) return;
+    if (sqlite3_prepare_v2(c, "SELECT file_type,filename,doc_hash,use_ai,date_order FROM import_jobs WHERE id=?", -1, &q, 0) != SQLITE_OK) return;
     sqlite3_bind_int64(q, 1, id);
     if (sqlite3_step(q) == SQLITE_ROW) {
         snprintf(file_type, sizeof file_type, "%s", sqlite3_column_text(q, 0));
         snprintf(filename, sizeof filename, "%s", sqlite3_column_text(q, 1));
         snprintf(doc_hash, sizeof doc_hash, "%s", sqlite3_column_text(q, 2));
         use_ai = sqlite3_column_int(q, 3);
+        snprintf(order, sizeof order, "%s", sqlite3_column_text(q, 4));
     }
     sqlite3_finalize(q);
     {
@@ -821,8 +834,11 @@ static void job_process(sqlite3 *c, long long id) {
             return;
         }
         memcpy(work, text, tlen + 1);
-        n = uni_parse_generic(work, rows, UNI_MAX_ROWS, &rep);
+        UOpts opts = job_date_opts(order);
+        n = uni_parse_generic_opts(work, rows, UNI_MAX_ROWS, &rep, &opts);
         free(work);
+        if (n > 0 && rep.date_ambiguous) job_warn(c, id, rep.dmy ? "Every date in this file fits both day/month and month/day. They were read as day/month. If that is wrong, undo this import, choose Month/day and import the file again." : "Every date in this file fits both day/month and month/day. They were read as month/day. If that is wrong, undo this import, choose Day/month and import the file again.");
+        if (n > 0 && rep.yearless) job_warn(c, id, "The rows have no year. It was taken from the dates in the statement header; check the first and last rows.");
         if (n == -2) {
             free(text);
             free(rows);
@@ -971,6 +987,9 @@ void uni_job_start_api(const char *body) {
     field(body, "filename", filename, sizeof filename);
     field(body, "file_type", type, sizeof type);
     field(body, "use_ai", useai, sizeof useai);
+    char order[16];
+    field(body, "date_order", order, sizeof order);
+    if (strcmp(order, "dmy") && strcmp(order, "mdy")) strcpy(order, "auto");
     for (char *p = filename; *p; p++)
         if (*p == '/' || *p == '\\' || (unsigned char)*p < 32) *p = '_';
     if (!*filename) strcpy(filename, "statement");
@@ -1032,12 +1051,13 @@ void uni_job_start_api(const char *body) {
     uni_mkdir(dir);
     sqlite3_stmt *q = NULL;
     long long id = 0;
-    if (sqlite3_prepare_v2(db, "INSERT INTO import_jobs(state,phase,message,filename,file_type,doc_hash,use_ai,updated_at) VALUES('queued','queued','Waiting for the import worker…',?,?,?,?,?)", -1, &q, 0) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, "INSERT INTO import_jobs(state,phase,message,filename,file_type,doc_hash,use_ai,updated_at,date_order) VALUES('queued','queued','Waiting for the import worker…',?,?,?,?,?,?)", -1, &q, 0) == SQLITE_OK) {
         sqlite3_bind_text(q, 1, filename, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, type, -1, SQLITE_STATIC);
         sqlite3_bind_text(q, 3, hash, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(q, 4, use_ai);
         sqlite3_bind_int64(q, 5, (long long)time(NULL));
+        sqlite3_bind_text(q, 6, order, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(q) == SQLITE_DONE) id = sqlite3_last_insert_rowid(db);
     }
     if (q) sqlite3_finalize(q);

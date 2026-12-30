@@ -107,6 +107,7 @@ int uni_migrate(void) {
                   "batch_id INTEGER,result TEXT NOT NULL DEFAULT '',cancel_requested INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 0,"
                   "stage_path TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,started_at INTEGER NOT NULL DEFAULT 0,updated_at INTEGER NOT NULL DEFAULT 0);"
                   "CREATE INDEX IF NOT EXISTS idx_exc_state ON import_exceptions(state,batch_id);");
+    ok &= uni_add_col(db, "import_jobs", "date_order", "TEXT NOT NULL DEFAULT 'auto'");
     if (ok && version < UNI_SCHEMA_VERSION) {
         char sql[64];
         snprintf(sql, sizeof sql, "PRAGMA user_version=%d", UNI_SCHEMA_VERSION);

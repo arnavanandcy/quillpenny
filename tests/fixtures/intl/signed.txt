@@ -1,0 +1,5 @@
+Example export of transactions
+Date         Description                      Amount
+2026-11-03   Corner shop                      -10.00
+2026-11-05   Employer Inc                     2,000.00
+2026-11-08   Book store                       -20.50

@@ -66,8 +66,8 @@ uint64_t uni_fnv(uint64_t h, const char *s) {
     return h;
 }
 
-/* Replace characters that break column arithmetic: the rupee sign becomes '$'
-   (one cell wide, like the glyph) and NBSP becomes two spaces; control chars -> space. */
+/* Replace characters that break column arithmetic: the rupee, pound, euro and yen signs become '$' (one cell wide,
+   like the glyph), a typographic minus becomes '-', NBSP becomes a space; control chars -> space. */
 void uni_normalize_line(char *s) {
     char *w = s;
     for (char *r = s; *r; r++) {
@@ -75,6 +75,18 @@ void uni_normalize_line(char *s) {
         if (c == 0xe2 && (unsigned char)r[1] == 0x82 && (unsigned char)r[2] == 0xb9) {
             *w++ = '$';
             r += 2;
+        } else if (c == 0xe2 && (unsigned char)r[1] == 0x82 && (unsigned char)r[2] == 0xac) { /* euro */
+            *w++ = '$';
+            r += 2;
+        } else if (c == 0xe2 && (unsigned char)r[1] == 0x88 && (unsigned char)r[2] == 0x92) { /* minus sign */
+            *w++ = '-';
+            r += 2;
+        } else if (c == 0xe2 && (unsigned char)r[1] == 0x80 && (unsigned char)r[2] == 0xaf) { /* narrow no-break space */
+            *w++ = ' ';
+            r += 2;
+        } else if (c == 0xc2 && ((unsigned char)r[1] == 0xa3 || (unsigned char)r[1] == 0xa5)) { /* pound, yen */
+            *w++ = '$';
+            r += 1;
         } else if (c == 0xc2 && (unsigned char)r[1] == 0xa0) {
             *w++ = ' ';
             r += 1;
@@ -205,9 +217,10 @@ int uni_scan_date(const char *s, int dmy, char *iso) {
     return 0;
 }
 
-/* Decide day-first or month-first from every numeric a/b/yyyy date in the text. */
-static int uni_detect_dmy(const char *text) {
-    int dmy_ev = 0, mdy_ev = 0;
+/* Decide day-first or month-first from every numeric a/b/yyyy date in the text.
+ *ambiguous is set when such dates exist but none of them settles the question; the fallback is used then. */
+static int uni_detect_dmy(const char *text, int fallback, int *ambiguous) {
+    int dmy_ev = 0, mdy_ev = 0, unsure = 0;
     for (const char *p = text; *p; p++) {
         if (!isdigit((unsigned char)*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '/' || p[-1] == '-' || p[-1] == '.'))) continue;
         int a, b, c, n1, n2, n3;
@@ -222,10 +235,83 @@ static int uni_detect_dmy(const char *text) {
         if (n3 != 4 && n3 != 2) continue;
         if (a > 12 && a <= 31) dmy_ev++;
         if (b > 12 && b <= 31) mdy_ev++;
+        if (a >= 1 && a <= 12 && b >= 1 && b <= 12 && a != b) unsure++;
         p = q + n3 - 1;
     }
+    *ambiguous = 0;
     if (mdy_ev && !dmy_ev) return 0;
-    return 1;
+    if (dmy_ev) return 1;
+    *ambiguous = unsure > 0;
+    return fallback;
+}
+
+/* ------------------------------------------------------- European number styles */
+static int uni_dig(char c) { return isdigit((unsigned char)c) != 0; }
+/* Length of a decimal-comma amount at p ("1.234,56", "12,50") or 0. */
+static int uni_comma_amount(const char *p) {
+    int n = 0, lead = 0;
+    while (uni_dig(p[n])) n++;
+    lead = n;
+    if (!n || n > 13) return 0;
+    if (p[n] == '.') {
+        if (lead > 3) return 0;
+        while (p[n] == '.' && uni_dig(p[n + 1]) && uni_dig(p[n + 2]) && uni_dig(p[n + 3]) && !uni_dig(p[n + 4])) n += 4;
+    }
+    if (p[n] != ',' || !uni_dig(p[n + 1]) || !uni_dig(p[n + 2]) || uni_dig(p[n + 3])) return 0;
+    if (p[n + 3] == ',' || (p[n + 3] == '.' && uni_dig(p[n + 4]))) return 0;
+    return n + 3;
+}
+/* Length of a decimal-point amount at p ("1,234.56") or 0. */
+static int uni_point_amount(const char *p) {
+    int n = 0;
+    while (uni_dig(p[n]) || (n && p[n] == ',' && uni_dig(p[n + 1]))) n++;
+    if (!n || p[n] != '.' || !uni_dig(p[n + 1]) || !uni_dig(p[n + 2]) || uni_dig(p[n + 3]) || p[n + 3] == '.') return 0;
+    return n + 3;
+}
+/* Rewrites the text in place so the rest of the parser only sees decimal points. Same width, so columns stay aligned:
+   "1.234,56" -> "1,234.56" and "05.11.26" -> "05/11/26" when the document uses decimal commas; "1'234.56" -> "1,234.56" always. */
+void uni_localize_numbers(char *text) {
+    char *w = text;
+    for (char *r = text; *r; r++) { /* thousands groups separated by a no-break space or an apostrophe */
+        unsigned char c = (unsigned char)*r;
+        int len = c == '\'' ? 1 : (c == 0xc2 && (unsigned char)r[1] == 0xa0)                                                               ? 2
+                              : (c == 0xe2 && (unsigned char)r[1] == 0x80 && ((unsigned char)r[2] == 0xaf || (unsigned char)r[2] == 0x99)) ? 3
+                                                                                                                                           : 0;
+        if (len && r > text && uni_dig(w[-1]) && uni_dig(r[len]) && uni_dig(r[len + 1]) && uni_dig(r[len + 2]) && !uni_dig(r[len + 3])) {
+            const char *e = r + len + 3; /* find which decimal mark ends this number */
+            while (*e == '\'' || (unsigned char)*e >= 0x80 || uni_dig(*e)) e++;
+            if (*e == ',' || *e == '.') {
+                *w++ = *e == ',' ? '.' : ',';
+                r += len - 1;
+                continue;
+            }
+        }
+        *w++ = *r;
+    }
+    *w = 0;
+    int comma = 0, point = 0;
+    for (const char *p = text; *p; p++) {
+        if (!uni_dig(*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '.' || p[-1] == ','))) continue;
+        int n = uni_comma_amount(p);
+        if (n) comma++;
+        else if ((n = uni_point_amount(p))) point++;
+        if (n) p += n - 1;
+    }
+    if (!comma || comma <= point) return;
+    for (char *p = text; *p; p++) {
+        if (!uni_dig(*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '.' || p[-1] == ','))) continue;
+        int n = uni_comma_amount(p);
+        if (n) {
+            for (int i = 0; i < n; i++) p[i] = p[i] == '.' ? ',' : p[i] == ',' ? '.'
+                                                                               : p[i];
+            p += n - 1;
+            continue;
+        }
+        if (uni_dig(p[1]) && p[2] == '.' && uni_dig(p[3]) && uni_dig(p[4]) && p[5] == '.' && uni_dig(p[6]) && uni_dig(p[7]) && !uni_dig(p[8])) {
+            p[2] = p[5] = '/';
+            p += 7;
+        }
+    }
 }
 
 /* ------------------------------------------------------------------- amounts */
@@ -261,6 +347,9 @@ static int uni_scan_amt(const char *s, UTok *t) {
         cur = 1;
         p += 2;
     } else if (uni_ci_starts(p, "inr") && (p[3] == ' ' || isdigit((unsigned char)p[3]))) {
+        cur = 1;
+        p += 3;
+    } else if ((uni_ci_starts(p, "usd") || uni_ci_starts(p, "eur") || uni_ci_starts(p, "gbp")) && (p[3] == ' ' || isdigit((unsigned char)p[3]))) {
         cur = 1;
         p += 3;
     }
@@ -299,6 +388,8 @@ static int uni_scan_amt(const char *s, UTok *t) {
     if (*p == '.' || *p == '/' || *p == '%' || *p == ':') return 0;
     /* suffixes: Cr / Dr / trailing minus / closing parenthesis */
     int cr = 0, dr = 0;
+    if (*p == '$' || (*p == ' ' && p[1] == '$' && !isdigit((unsigned char)p[2]) && p[2] != ' ')) p += *p == '$' ? 1 : 2; /* symbol after the amount */
+    else if (*p == ' ' && p[1] == '$' && (p[2] == 0 || (p[2] == ' ' && !isdigit((unsigned char)p[3])))) p += 2;
     const char *q = p;
     while (*q == ' ') q++;
     if ((uni_ci_starts(q, "cr") || uni_ci_starts(q, "dr")) && !isalnum((unsigned char)q[2])) {
@@ -351,7 +442,61 @@ static int uni_header_word(const char *line, const char *p, int *type, int *len)
         const char *w;
         int t;
     } W[] = {
-        {"withdrawals", UC_DEBIT}, {"withdrawal", UC_DEBIT}, {"withdrawn", UC_DEBIT}, {"debits", UC_DEBIT}, {"debit", UC_DEBIT}, {"dr", UC_DEBIT}, {"deposits", UC_CREDIT}, {"deposit", UC_CREDIT}, {"credits", UC_CREDIT}, {"credit", UC_CREDIT}, {"cr", UC_CREDIT}, {"balance", UC_BAL}, {"amount", UC_AMT}, {"amt", UC_AMT}, {"date", UC_DATE}, {"narration", UC_DESC}, {"description", UC_DESC}, {"particulars", UC_DESC}, {"details", UC_DESC}, {"remarks", UC_DESC}};
+        /* US, UK and European column titles */
+        {"money out", UC_DEBIT},
+        {"paid out", UC_DEBIT},
+        {"payments out", UC_DEBIT},
+        {"subtractions", UC_DEBIT},
+        {"money in", UC_CREDIT},
+        {"paid in", UC_CREDIT},
+        {"payments in", UC_CREDIT},
+        {"additions", UC_CREDIT},
+        {"soll", UC_DEBIT},
+        {"haben", UC_CREDIT},
+        {"lastschrift", UC_DEBIT},
+        {"gutschrift", UC_CREDIT},
+        {"betrag", UC_AMT},
+        {"umsatz", UC_AMT},
+        {"saldo", UC_BAL},
+        {"kontostand", UC_BAL},
+        {"datum", UC_DATE},
+        {"buchungstag", UC_DATE},
+        {"buchung", UC_DATE},
+        {"verwendungszweck", UC_DESC},
+        {"d\xc3\xa9"
+         "bit",
+         UC_DEBIT},
+        {"cr\xc3\xa9"
+         "dit",
+         UC_CREDIT},
+        {"montant", UC_AMT},
+        {"solde", UC_BAL},
+        {"libell\xc3\xa9", UC_DESC},
+        {"cargo", UC_DEBIT},
+        {"abono", UC_CREDIT},
+        {"importe", UC_AMT},
+        {"fecha", UC_DATE},
+        {"concepto", UC_DESC},
+        {"withdrawals", UC_DEBIT},
+        {"withdrawal", UC_DEBIT},
+        {"withdrawn", UC_DEBIT},
+        {"debits", UC_DEBIT},
+        {"debit", UC_DEBIT},
+        {"dr", UC_DEBIT},
+        {"deposits", UC_CREDIT},
+        {"deposit", UC_CREDIT},
+        {"credits", UC_CREDIT},
+        {"credit", UC_CREDIT},
+        {"cr", UC_CREDIT},
+        {"balance", UC_BAL},
+        {"amount", UC_AMT},
+        {"amt", UC_AMT},
+        {"date", UC_DATE},
+        {"narration", UC_DESC},
+        {"description", UC_DESC},
+        {"particulars", UC_DESC},
+        {"details", UC_DESC},
+        {"remarks", UC_DESC}};
     for (size_t i = 0; i < sizeof W / sizeof W[0]; i++)
         if (uni_word_at(line, p, W[i].w)) {
             *type = W[i].t;
@@ -414,6 +559,41 @@ static int uni_assign_col(const UCols *cols, int start, int end) {
 
 /* ------------------------------------------------------------ row detection */
 /* A row starts with [serial] date. Returns the offset just after the date(s). */
+/* Statement period used to complete dates printed without a year; ymd = 0 means "do not accept such dates". */
+static TLS int uni_period_end = 0;
+/* "11/05" or "05 Nov" followed by a space: completed with the year that puts it in the 12 months up to the period end. */
+static int uni_scan_short_date(const char *s, int dmy, char *iso) {
+    if (!uni_period_end) return 0;
+    int a, b, d = 0, m = 0, n1 = uni_digits(s, 2, &a), used = 0;
+    if (n1 && s[n1] == '/') {
+        int n2 = uni_digits(s + n1 + 1, 2, &b);
+        if (!n2) return 0;
+        used = n1 + 1 + n2;
+        d = dmy ? a : b;
+        m = dmy ? b : a;
+    } else if (n1 && (s[n1] == ' ' || s[n1] == '-')) {
+        int ml = 0;
+        m = uni_month_at(s + n1 + 1, &ml);
+        if (!m) return 0;
+        d = a;
+        used = n1 + 1 + ml;
+    } else if (isalpha((unsigned char)*s)) {
+        int ml = 0;
+        m = uni_month_at(s, &ml);
+        if (!m || s[ml] != ' ') return 0;
+        int n2 = uni_digits(s + ml + 1, 2, &d);
+        if (!n2) return 0;
+        used = ml + 1 + n2;
+    } else return 0;
+    if (s[used] != ' ') return 0;
+    int y = uni_period_end / 10000;
+    if (m * 100 + d > uni_period_end % 10000) y--;
+    return uni_date_ok(y, m, d, iso) ? used : 0;
+}
+static int uni_scan_row_date(const char *s, int dmy, char *iso) {
+    int n = uni_scan_date(s, dmy, iso);
+    return n ? n : uni_scan_short_date(s, dmy, iso);
+}
 static int uni_row_start(const char *line, int dmy, char *iso) {
     const char *p = line;
     while (*p == ' ' || *p == '|') p++;
@@ -428,9 +608,9 @@ static int uni_row_start(const char *line, int dmy, char *iso) {
         const char *r = q + 1;
         while (*r == ' ') r++;
         char tmp[11];
-        if (uni_scan_date(r, dmy, tmp)) p = r; /* skip the serial number */
+        if (uni_scan_row_date(r, dmy, tmp)) p = r; /* skip the serial number */
     }
-    int n = uni_scan_date(p, dmy, iso);
+    int n = uni_scan_row_date(p, dmy, iso);
     if (!n) return 0;
     const char *e = p + n;
     /* optional value date directly after the transaction date */
@@ -438,7 +618,7 @@ static int uni_row_start(const char *line, int dmy, char *iso) {
     while (*v == ' ') v++;
     char tmp[11];
     if (v > e) {
-        int n2 = uni_scan_date(v, dmy, tmp);
+        int n2 = uni_scan_row_date(v, dmy, tmp);
         if (n2) e = v + n2;
     }
     return (int)(e - line);
@@ -452,7 +632,7 @@ static int uni_is_noise(const char *line) {
                                 "total ", "statement", "generated", "this is a", "computer generated", "registered office", "customer", "account no", "a/c ",
                                 "ifsc", "branch", "sl no", "sr no", "s.no", "end of statement", "disclaimer", "www.", "http", "date ", "txn date", "tran date",
                                 "value date", "transaction date", "unless the constituent", "legends", "closing bal", "opening bal", "important", "note:", "notes:",
-                                "for any", "customer care", "contact us", NULL};
+                                "for any", "customer care", "contact us", "beginning balance", "ending balance", "previous balance", "new balance", "start balance", "end balance", NULL};
     for (int i = 0; PFX[i]; i++)
         if (uni_ci_starts(p, PFX[i])) return 1;
     if (*p == '*' || *p == '=' || (*p == '-' && p[1] == '-') || *p == '_') return 1;
@@ -711,6 +891,7 @@ static void uni_block_finish(UBlock *b, URow *r, const UCols *cols_at_start) {
         }
         src = 2;
     }
+    if (amt_i >= 0 && b->t[amt_i].col == UC_AMT && !b->t[amt_i].cr && !b->t[amt_i].dr && !b->t[amt_i].plus) r->amt_sign = b->t[amt_i].neg ? 1 : 2;
     if (amt_i >= 0) {
         UTok *a = &b->t[amt_i];
         r->paise = a->paise < 0 ? -a->paise : a->paise;
@@ -770,7 +951,7 @@ typedef struct {
 } USumLabel;
 static void uni_summary(char **lines, int nlines, const int *is_row, UReport *rep) {
     static const USumLabel L[] = {
-        {"opening balance", 1}, {"opening bal", 1}, {"brought forward", 1}, {"closing balance", 2}, {"closing bal", 2}, {"total deposits", 3}, {"total deposit", 3}, {"total credits", 3}, {"total credit", 3}, {"total money in", 3}, {"total withdrawals", 4}, {"total withdrawal", 4}, {"total withdrawn", 4}, {"total debits", 4}, {"total debit", 4}, {"total money out", 4}};
+        {"opening balance", 1}, {"beginning balance", 1}, {"start balance", 1}, {"previous balance", 1}, {"ending balance", 2}, {"end balance", 2}, {"new balance", 2}, {"opening bal", 1}, {"brought forward", 1}, {"closing balance", 2}, {"closing bal", 2}, {"total deposits", 3}, {"total deposit", 3}, {"total credits", 3}, {"total credit", 3}, {"total money in", 3}, {"total withdrawals", 4}, {"total withdrawal", 4}, {"total withdrawn", 4}, {"total debits", 4}, {"total debit", 4}, {"total money out", 4}};
     for (int li = 0; li < nlines; li++) {
         if (is_row[li]) continue;
         const char *line = lines[li];
@@ -915,7 +1096,7 @@ static int uni_has_any(const char *s, const char *const *w) {
 }
 
 /* Deterministic accounting rules. They only run once direction is trustworthy. */
-static void uni_apply_rules(URow *r) {
+void uni_apply_rules(URow *r) {
     snprintf(r->kind, sizeof r->kind, "unknown");
     snprintf(r->category, sizeof r->category, "Other");
     r->auto_ok = 0;
@@ -1062,7 +1243,7 @@ static void uni_settle(URow *r, int n, UReport *rep) {
 }
 
 /* Reconcile row sums and balances with whatever the statement header states. */
-static void uni_reconcile(URow *r, int n, UReport *rep) {
+void uni_reconcile(URow *r, int n, UReport *rep) {
     long long cr = 0, dr = 0;
     int good = 0, bad = 0;
     char note[256], a[32], b[32], notes[1536] = "";
@@ -1117,12 +1298,49 @@ static void uni_reconcile(URow *r, int n, UReport *rep) {
     snprintf(rep->notes, sizeof rep->notes, "%s", notes);
 }
 
+/* "05 Nov  Balance brought forward  1,204.10" is a balance, not a payment. Returns 1 when the row must be dropped. */
+static int uni_balance_line(const URow *r, UReport *rep) {
+    static const char *W[] = {"balance brought forward", "balance carried forward", "brought forward", "opening balance", "closing balance", "beginning balance", "ending balance", "start balance", "end balance", NULL};
+    for (int i = 0; W[i]; i++) {
+        if (!uni_ci_starts(r->desc, W[i])) continue;
+        size_t l = strlen(W[i]);
+        if (r->desc[l]) return 0; /* more text follows: do not guess */
+        long long v = r->balance_valid ? r->balance : r->paise;
+        int open = i == 0 || i == 2 || i == 3 || i == 5 || i == 7;
+        if (open && !rep->has_open) {
+            rep->opening = v;
+            rep->has_open = 1;
+        } else if (!open && i != 1 && !rep->has_close) {
+            rep->closing = v;
+            rep->has_close = 1;
+        }
+        return 1;
+    }
+    return 0;
+}
+/* One signed amount column: when some amounts carry a minus, the ones without it are money in. Card statements often use
+   the opposite convention, so there an unsigned amount stays undecided and waits for review. */
+static void uni_infer_signs(URow *r, int n, int is_card) {
+    int minus = 0;
+    for (int i = 0; i < n; i++) minus += r[i].valid && r[i].amt_sign == 1;
+    if (!minus) return;
+    for (int i = 0; i < n; i++) {
+        if (!r[i].valid || !r[i].amt_sign) continue;
+        if (is_card) {
+            r[i].direction[0] = 0;
+            r[i].chain_conflict = 0;
+        } else if (r[i].amt_sign == 2) {
+            snprintf(r[i].direction, sizeof r[i].direction, "incoming");
+            r[i].chain_conflict = 2;
+        }
+    }
+}
+
 /* ------------------------------------------------------------ generic parser */
 /* text is modified in place (split into lines). Returns number of rows (>=0). */
-int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) {
+static int uni_parse_pass(char *text, URow *rows, int cap, UReport *rep, int dmy) {
     memset(rep, 0, sizeof *rep);
     snprintf(rep->provider, sizeof rep->provider, "generic");
-    int dmy = uni_detect_dmy(text);
     rep->dmy = dmy;
     int nl = 1;
     for (char *p = text; *p; p++)
@@ -1138,6 +1356,7 @@ int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) {
         free(rowoff);
         return -1;
     }
+    int is_card = uni_ci_find(text, "credit card") || uni_ci_find(text, "minimum payment") || uni_ci_find(text, "credit limit");
     int use_ff = strchr(text, '\f') != NULL, page = 1, count = 0, maxpage = 1;
     char *p = text;
     for (int i = 0; i < nl; i++) {
@@ -1188,7 +1407,7 @@ int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) {
         if (blk.active) {                                      \
             if (n < cap) {                                     \
                 uni_block_finish(&blk, &rows[n], &block_cols); \
-                n++;                                           \
+                if (!uni_balance_line(&rows[n], rep)) n++;     \
             } else overflow = 1;                               \
             blk.active = 0;                                    \
         }                                                      \
@@ -1238,6 +1457,7 @@ int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) {
     free(isrow);
     free(rowoff);
     if (overflow) return -2;
+    uni_infer_signs(rows, n, is_card);
     /* Rows that had no usable amount are invalid; settle the rest. */
     uni_settle(rows, n, rep);
     uni_reconcile(rows, n, rep);
@@ -1248,6 +1468,68 @@ int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) {
     }
     return n;
 }
+
+/* The latest full date in the text as yyyymmdd (the end of the statement period), or 0. */
+static int uni_latest_date(const char *text, int dmy) {
+    int best = 0;
+    for (const char *p = text; *p; p++) {
+        if (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '/' || p[-1] == '-' || p[-1] == '.')) continue;
+        char iso[11];
+        int n = uni_scan_date(p, dmy, iso);
+        if (!n) continue;
+        int v = atoi(iso) * 10000 + atoi(iso + 5) * 100 + atoi(iso + 8);
+        if (v > best) best = v;
+        p += n - 1;
+    }
+    return best;
+}
+/* Day/month evidence from "11/25 ..." at the start of lines. Sets *dmy. Returns 0 = none seen, 1 = seen but undecided, 2 = decided. */
+static int uni_short_evidence(const char *text, int *dmy, int fallback) {
+    int first = 0, second = 0, seen = 0;
+    for (const char *p = text; p; p = strchr(p, '\n')) {
+        while (*p == '\n' || *p == ' ' || *p == '\f') p++;
+        int a, b, n1 = uni_digits(p, 2, &a), n2;
+        if (!n1 || p[n1] != '/') continue;
+        n2 = uni_digits(p + n1 + 1, 2, &b);
+        if (!n2 || p[n1 + 1 + n2] != ' ') continue;
+        seen++;
+        first += a > 12;
+        second += b > 12;
+    }
+    if (!seen) return 0;
+    *dmy = second && !first ? 0 : first ? 1
+                                        : fallback;
+    return first || second ? 2 : 1;
+}
+int uni_parse_generic_opts(char *text, URow *rows, int cap, UReport *rep, const UOpts *opts) {
+    int ambiguous = 0, fallback = opts ? opts->fallback : 1, order = opts ? opts->order : -1;
+    uni_localize_numbers(text);
+    int dmy = order >= 0 ? order : uni_detect_dmy(text, fallback, &ambiguous);
+    int end = uni_latest_date(text, dmy);
+    char *copy = NULL;
+    if (end) { /* keep an unsplit copy: a second pass is only needed when no row starts with a full date */
+        size_t len = strlen(text);
+        copy = (char *)malloc(len + 1);
+        if (copy) memcpy(copy, text, len + 1);
+    }
+    uni_period_end = 0;
+    int n = uni_parse_pass(text, rows, cap, rep, dmy), good = 0;
+    for (int i = 0; i < n; i++) good += rows[i].valid;
+    if (copy && n >= 0 && !good) {
+        if (order < 0) {
+            int ev = uni_short_evidence(copy, &dmy, dmy);
+            if (ev) ambiguous = ev == 1 && ambiguous;
+        }
+        uni_period_end = end;
+        n = uni_parse_pass(copy, rows, cap, rep, dmy);
+        uni_period_end = 0;
+        rep->yearless = 1;
+    }
+    free(copy);
+    rep->date_ambiguous = ambiguous && n > 0;
+    return n;
+}
+int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep) { return uni_parse_generic_opts(text, rows, cap, rep, NULL); }
 
 /* ------------------------------------------------- identity and fingerprints */
 /* Stable external ids: provider + reference, or provider + fingerprint with an
