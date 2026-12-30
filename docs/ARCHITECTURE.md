@@ -35,7 +35,8 @@ Each module is a `.c` and `.h` pair. `src/app.h` includes every module header in
 | `jobs` | Durable import job queue, worker thread, PDF extraction, AI steps |
 | `life` | Lifecycle: ping, goodbye and quit; shuts down the app and the model |
 | `prefs` | Currency, locale, language, theme and date order (`/api/prefs`) |
-| `ask` | The three suggested questions: calculates the facts, hands finished sentences to the model |
+| `accounts` | Bank accounts, balances from statements, minimum balance costs |
+| `ask` | The suggested questions: calculates the facts, hands finished sentences to the model |
 | `export` | CSV, JSON and Excel export; backup and restore |
 | `redact` | Hides personal details in statement text |
 | `ocr`, `proc` | OCR for scanned PDFs; runs helper programs without a shell |
@@ -48,6 +49,7 @@ Each module is a `.c` and `.h` pair. `src/app.h` includes every module header in
 | `web/i18n.js`, `web/lang/` | Interface language |
 | `web/theme.js`, `web/money.js` | Theme before first paint; money formatting |
 | `web/features.js` | Preferences, export, backup, questions, redaction, first-run setup, dialogs |
+| `web/accounts.js` | Accounts page and account choices in forms |
 | `web/app.js` | Application state, screens, forms, charts, budgets, settings |
 | `web/import_jobs.js` | Import job card, polling, review table, history, keep-alive and Quit |
 | `tools/*.ps1`, `tools/start_ai.sh` | Start the AI model; install Poppler; build release packages |

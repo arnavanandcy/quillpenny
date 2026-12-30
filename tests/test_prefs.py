@@ -14,13 +14,13 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
  p,t=start(db)
  try:
   s,j=req(t,'GET','/api/prefs')
-  assert j.pop('ocr') in (True,False)
+  assert j.pop('ocr') in (True,False) and 'JPY' in j.pop('currencies')
   assert s==200 and j=={'currency':'INR','locale':'en-IN','language':'en','theme':'dark','date_order':'auto','setup_done':'0'},j
   req(t,'POST','/api/profile',{'nickname':'Asha'})
   s,j=req(t,'POST','/api/prefs',{'currency':'USD','locale':'en-US','date_order':'mdy','theme':'light'})
   assert s==200 and j['currency']=='USD' and j['locale']=='en-US' and j['date_order']=='mdy' and j['theme']=='light',j
   assert req(t,'GET','/api/profile')[1]['currency']=='USD'
-  for bad in ({'currency':'XXX'},{'currency':'usd'},{'language':'fr'},{'theme':'blue'},{'date_order':'ymd'},{'locale':'en_US'},{'locale':'x'*20},{'setup_done':'2'}):
+  for bad in ({'currency':'XXX'},{'currency':'usd'},{'language':'xx'},{'theme':'blue'},{'date_order':'ymd'},{'locale':'en_US'},{'locale':'x'*20},{'setup_done':'2'}):
    s,j=req(t,'POST','/api/prefs',bad);assert j.get('error'),bad
   assert req(t,'GET','/api/prefs')[1]['currency']=='USD'  # bad request changed nothing
   # a bad field in a multi-field request saves none of them

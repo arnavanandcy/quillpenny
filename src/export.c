@@ -63,12 +63,14 @@ static void json_table(SBuf *b, const char *name, const char *sql, const char *c
 }
 static void export_json(SBuf *b) {
     static const char *const tx[] = {"date", "description", "amount_minor", "type", "category", "notes", "source", NULL};
+    static const char *const ac[] = {"name", "bank", "balance_minor", "balance_date", NULL};
     static const char *const bu[] = {"month", "category", "limit_minor", NULL};
     static const char *const ru[] = {"keyword", "category", NULL};
     char cur[16];
     prefs_get("currency", cur, sizeof cur);
     sb_addf(b, "{\"format\":\"quillpenny-export\",\"version\":1,\"app_version\":\"%s\",\"currency\":\"%s\",\"amounts\":\"minor units (1/100)\"", QP_VERSION, cur);
     json_table(b, "transactions", TX_SQL, tx, 2);
+    json_table(b, "accounts", "SELECT name,bank,balance_minor,balance_date FROM accounts ORDER BY name,id", ac, 2);
     json_table(b, "budgets", "SELECT month,category,limit_minor FROM budgets ORDER BY month,category", bu, 2);
     json_table(b, "rules", "SELECT keyword,category FROM rules ORDER BY id", ru, -1);
     sb_add(b, "}\n");
@@ -259,7 +261,7 @@ static int backup_to(const char *path) {
 }
 static int scalar(sqlite3 *c, const char *sql) { return uni_scalar(c, sql); }
 /* Tables that make up a ledger, parents first. import_jobs is left out: it describes work in progress on this computer. */
-static const char *const TABLES[] = {"profile", "app_settings", "categories", "transactions", "budgets", "rules", "reports", "import_batches", "import_exceptions", "import_links", "import_direction", "import_actions"};
+static const char *const TABLES[] = {"profile", "app_settings", "categories", "accounts", "transactions", "budgets", "rules", "reports", "import_batches", "import_exceptions", "import_links", "import_direction", "import_actions"};
 #define NTABLES (sizeof TABLES / sizeof TABLES[0])
 /* Comma-separated columns that exist in both databases, so a backup from an older version still fits. */
 static int shared_cols(const char *table, char *out, size_t cap) {

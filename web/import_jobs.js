@@ -118,6 +118,7 @@ async function startImportJob(body, label) {
   await pollJobs();
   return r;
 }
+const importAccount = () => document.querySelector('#importAccount')?.value || '0';
 const importOrder = () => document.querySelector('#dateOrder')?.value || 'auto';
 async function processDocument() {
   const file = document.querySelector('#csvfile')?.files[0];
@@ -131,10 +132,10 @@ async function processDocument() {
     label.textContent = 'Uploading to the local C engine…';
     if (!/\.pdf$/i.test(file.name)) {
       if (file.size > 2500000) throw Error('The file is larger than 2.5 MB. Export a shorter date range.');
-      await startImportJob({filename: file.name, file_type: 'txt', text: await readTextFile(file), use_ai, date_order: importOrder()}, label);
+      await startImportJob({filename: file.name, file_type: 'txt', text: await readTextFile(file), use_ai, date_order: importOrder(), account_id: importAccount()}, label);
     } else {
       if (file.size > 7e6) throw Error('PDF file exceeds 7 MB.');
-      await startImportJob({filename: file.name, file_type: 'pdf', base64: await fileBase64(file), use_ai, date_order: importOrder()}, label);
+      await startImportJob({filename: file.name, file_type: 'pdf', base64: await fileBase64(file), use_ai, date_order: importOrder(), account_id: importAccount()}, label);
     }
   } catch (e) { label.textContent = 'Unable to start the import: ' + e.message; notify(e.message, true); }
   finally { button.disabled = false; }
@@ -159,7 +160,7 @@ async function csvFallback(file) {
     if (rows.length < 2) throw Error('The CSV has no data rows.');
     if (rows.length > 6000) throw Error('The CSV has more than 6,000 rows; split it by date range.');
     label.textContent = 'This CSV layout is not the simple preview format; the universal statement importer will read it instead.';
-    await startImportJob({filename: file.name, file_type: 'txt', text: csvToLayoutText(rows), use_ai: document.querySelector('#useAi')?.checked !== false, date_order: importOrder()}, label);
+    await startImportJob({filename: file.name, file_type: 'txt', text: csvToLayoutText(rows), use_ai: document.querySelector('#useAi')?.checked !== false, date_order: importOrder(), account_id: importAccount()}, label);
   } catch (e) { notify(e.message, true); }
 }
 

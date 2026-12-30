@@ -20,7 +20,7 @@ The full list of tests is in `docs/TESTING.md`. Browser tests need Playwright an
 - Use prepared SQL statements, never string-built SQL.
 - Add or update a test with every bug fix or feature. Use synthetic data only; never commit real statements or personal data.
 - C code: C11, builds warning-free with `-Wall -Wextra`; check buffer sizes on every copy.
-- Write interface text in plain English in the code and add its translation to `web/lang/hi.json` ([docs/TRANSLATING.md](docs/TRANSLATING.md)).
+- Write interface text in plain English in the code and add its translation to the files in `web/lang/` ([docs/TRANSLATING.md](docs/TRANSLATING.md)).
 - Use the colour tokens in `web/style.css`, so both themes keep working.
 - The AI must never decide amounts, dates or income versus expense.
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0
+**Worldwide**
+- 147 currencies instead of 20: every currency in general use with two or no decimal places. Yen, won, Chilean pesos and others are shown and read as whole numbers. Currencies with three decimal places (BHD, IQD, JOD, KWD, LYD, OMR, TND) are still not supported, because amounts are stored in hundredths.
+- The interface speaks Spanish, French, German, Portuguese, Arabic and Simplified Chinese, besides English and Hindi. Arabic is laid out from right to left.
+- Long amounts shrink to fit their card instead of running out of it.
+
+**Accounts**
+- New Accounts page: balance, minimum balance, interest rate and yearly fees for each bank account, with the interest they earn and what money held by a minimum balance could earn elsewhere.
+- Choose an account when you import a statement. Its closing balance is taken over, and an older statement never replaces a newer balance.
+- Transactions can be filtered by account, and so can the questions on the Insights page. Deleting an account keeps its transactions.
+
+**Insights**
+- New question: "Which payments repeat every month?" finds subscriptions and other regular payments and adds up their yearly cost.
+
+
 ## 1.1.0
 **For everyone, not only India**
 - Choose the currency (20 currencies with two decimal places), the number and date format, the language and the theme: at first start or in Settings.

@@ -2,5 +2,5 @@
    tests/test_version.py fails when they disagree. See docs/RELEASING.md. */
 #ifndef QP_VERSION_H
 #define QP_VERSION_H
-#define QP_VERSION "1.1.0"
+#define QP_VERSION "1.2.0"
 #endif

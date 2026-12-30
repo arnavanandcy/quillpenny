@@ -22,7 +22,7 @@ typedef struct {
 } UReport;
 /* Reading options. order: -1 = detect, 0 = month first, 1 = day first. fallback: used when detection finds no evidence. */
 typedef struct {
-    int order, fallback;
+    int order, fallback, whole; /* whole: the currency has no decimal places, so amounts are printed as whole numbers */
 } UOpts;
 const char *uni_ci_find(const char *h, const char *n);
 uint64_t uni_fnv(uint64_t h, const char *s);

@@ -11,7 +11,7 @@ for t in tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_
          tests/test_v62_budget_refresh.py tests/test_v74_pdf_endpoint.py tests/test_v75_pdf_import.py \
          tests/test_v76_bulk.py tests/test_v77_context.py tests/test_v78_famx.py \
          tests/test_v79_jobs.py tests/test_v79_scale.py tests/test_concurrency.py tests/test_v7_ai_mock.py \
-         tests/test_v791_lifecycle.py tests/test_ai_settings.py tests/test_ai_compat.py tests/test_ai_launcher.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_portability.py tests/test_ask.py tests/test_redact.py tests/test_ocr.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/check_windows_bridge.py; do python3 $t || echo "FAILED: $t"; done
+         tests/test_v791_lifecycle.py tests/test_ai_settings.py tests/test_ai_compat.py tests/test_ai_launcher.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_portability.py tests/test_ask.py tests/test_accounts.py tests/test_redact.py tests/test_ocr.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/check_windows_bridge.py; do python3 $t || echo "FAILED: $t"; done
 node tests/test_frontend_projections.js && node tests/test_money.js
 ```
 
@@ -42,10 +42,11 @@ Some tests need Python packages used by their data generators; see the imports a
 - `test_intl_parsing.py`, `test_formats.py`: US, UK and European layouts and the bank formats, with synthetic files in `tests/fixtures/intl/`. `make check-c` also feeds damaged copies of them to the readers.
 - `test_portability.py`: exports, backup, restore, refused backups, and a ledger of 2,000 rows.
 - `test_ask.py`: the numbers behind the suggested questions, and what the model receives.
+- `test_accounts.py`: accounts, balances from statements, whole-number currencies and repeating payments.
 - `test_redact.py`: nothing personal survives, and the result still parses.
 - `test_ocr.py`: a scanned page, when Tesseract is installed.
 - `test_ui_browser.py`: setup, themes, contrast, keyboard, names of controls, export and restore in a real browser.
-- `test_i18n_browser.py`: every text the interface shows has a Hindi translation. `--list` prints what is missing.
+- `test_i18n_browser.py`: every text the interface shows is translated in every language; Arabic is also checked for its right-to-left layout. Add codes to check only some (`es fr`). `--list` prints what is missing.
 
 New tests use `tests/qp_server.py`, which starts a server with its own folder and port.
 

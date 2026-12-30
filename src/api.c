@@ -1,12 +1,18 @@
 /* The /api/ routes */
 #include "app.h"
 
+/* The chosen account; -1 when the request does not mention one (keep what is stored). */
+static long long account_field(const char *body) {
+    char v[24];
+    field(body, "account_id", v, sizeof v);
+    return *v ? atoll(v) : -1;
+}
 void api(const char *path, const char *method, const char *body, size_t len) {
     rp = 0;
     response[0] = 0;
     sqlite3_stmt *q = NULL;
     char a[8192], b[8192], c[8192], d[8192], e[8192], f[8192];
-    if (prefs_api(path, method, body) || export_api(path, method, body, len) || ask_api(path, method, body) || redact_api(path, method, body)) return;
+    if (prefs_api(path, method, body) || export_api(path, method, body, len) || ask_api(path, method, body) || accounts_api(path, method, body) || redact_api(path, method, body)) return;
     if ((!strcmp(path, "/api/gpay/page") || !strcmp(path, "/api/import/page")) && !strcmp(method, "POST")) {
         uni_page_api(body);
         return;
@@ -351,7 +357,7 @@ void api(const char *path, const char *method, const char *body, size_t len) {
         /* The whole ledger: the dashboard periods and budget details are computed from these rows. */
         SBuf out = {0};
         sb_add(&out, "{\"transactions\":[");
-        sqlite3_prepare_v2(db, "SELECT id,date,description,type,category,notes,amount_minor,source FROM transactions ORDER BY date DESC,id DESC", -1, &q, 0);
+        sqlite3_prepare_v2(db, "SELECT t.id,t.date,t.description,t.type,t.category,t.notes,t.amount_minor,t.source,COALESCE(" TX_ACCOUNT ",0) FROM transactions t ORDER BY t.date DESC,t.id DESC", -1, &q, 0);
         int i = 0;
         while (sqlite3_step(q) == SQLITE_ROW) {
             static const char *const K[] = {"date", "description", "type", "category", "notes"};
@@ -362,7 +368,7 @@ void api(const char *path, const char *method, const char *body, size_t len) {
             }
             sb_addf(&out, ",\"amount_minor\":%lld,\"source\":", (long long)sqlite3_column_int64(q, 6));
             sb_json(&out, (const char *)sqlite3_column_text(q, 7));
-            sb_add(&out, "}");
+            sb_addf(&out, ",\"account_id\":%lld}", (long long)sqlite3_column_int64(q, 8));
         }
         sqlite3_finalize(q);
         sb_add(&out, "]}");
@@ -400,13 +406,14 @@ void api(const char *path, const char *method, const char *body, size_t len) {
             return;
         }
         if (!*d) strcpy(d, "Other");
-        sqlite3_prepare_v2(db, "INSERT INTO transactions(date,description,type,category,amount_minor,notes) VALUES(?,?,?,?,?,?)", -1, &q, 0);
+        sqlite3_prepare_v2(db, "INSERT INTO transactions(date,description,type,category,amount_minor,notes,account_id) VALUES(?,?,?,?,?,?,(SELECT id FROM accounts WHERE id=?))", -1, &q, 0);
         sqlite3_bind_text(q, 1, a, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 2, b, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 3, c, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(q, 4, d, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(q, 5, amt);
         sqlite3_bind_text(q, 6, f, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(q, 7, account_field(body));
         int rc = sqlite3_step(q);
         sqlite3_finalize(q);
         if (rc != SQLITE_DONE) {
@@ -432,7 +439,7 @@ void api(const char *path, const char *method, const char *body, size_t len) {
             return;
         }
         if (!*d) strcpy(d, "Other");
-        if (sqlite3_prepare_v2(db, "UPDATE transactions SET date=?,description=?,type=?,category=?,amount_minor=?,notes=? WHERE id=?", -1, &q, 0) != SQLITE_OK) {
+        if (sqlite3_prepare_v2(db, "UPDATE transactions SET date=?,description=?,type=?,category=?,amount_minor=?,notes=?,account_id=CASE WHEN ?8<0 THEN account_id ELSE (SELECT id FROM accounts WHERE id=?8) END WHERE id=?7", -1, &q, 0) != SQLITE_OK) {
             error("Database could not prepare the update.");
             return;
         }
@@ -443,6 +450,7 @@ void api(const char *path, const char *method, const char *body, size_t len) {
         sqlite3_bind_int64(q, 5, amt);
         sqlite3_bind_text(q, 6, f, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(q, 7, id);
+        sqlite3_bind_int64(q, 8, account_field(body));
         int rc = sqlite3_step(q);
         int changed = sqlite3_changes(db);
         sqlite3_finalize(q);
@@ -678,10 +686,13 @@ void api(const char *path, const char *method, const char *body, size_t len) {
             error("Add financial transactions before generating a report.");
             return;
         }
-        char report[4096], cur[16];
+        char report[4096], cur[16], t1[48], t2[48], t3[48], t4[48];
         prefs_get("currency", cur, sizeof cur);
-        long long net = income - expenses + refunds;
-        snprintf(report, sizeof report, "FINANCIAL SNAPSHOT (DETERMINISTIC C REPORT)\n\nTotal recorded income: %s %lld.%02lld\nTotal recorded expenses: %s %lld.%02lld\nRefunds: %s %lld.%02lld\nNet cash flow: %s %s%lld.%02lld\n\nThese values were calculated directly from SQLite records by the C engine. Transfers are excluded from income and expense totals. This is not a generative AI report.", cur, income / 100, income % 100, cur, expenses / 100, expenses % 100, cur, refunds / 100, refunds % 100, cur, net < 0 ? "-" : "", llabs(net) / 100, llabs(net) % 100);
+        money_text(t1, sizeof t1, cur, income);
+        money_text(t2, sizeof t2, cur, expenses);
+        money_text(t3, sizeof t3, cur, refunds);
+        money_text(t4, sizeof t4, cur, income - expenses + refunds);
+        snprintf(report, sizeof report, "FINANCIAL SNAPSHOT (DETERMINISTIC C REPORT)\n\nTotal recorded income: %s\nTotal recorded expenses: %s\nRefunds: %s\nNet cash flow: %s\n\nThese values were calculated directly from SQLite records by the C engine. Transfers are excluded from income and expense totals. This is not a generative AI report.", t1, t2, t3, t4);
         sqlite3_prepare_v2(db, "INSERT INTO reports(period,body) VALUES('All time',?)", -1, &q, 0);
         sqlite3_bind_text(q, 1, report, -1, SQLITE_TRANSIENT);
         int rc = sqlite3_step(q);

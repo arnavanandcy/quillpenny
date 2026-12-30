@@ -10,8 +10,26 @@ typedef struct {
 static const PrefDef PREFS[] = {{"currency", "INR"}, {"locale", "en-IN"}, {"language", "en"}, {"theme", "dark"}, {"date_order", "auto"}, {"setup_done", "0"}};
 #define NPREFS (sizeof PREFS / sizeof PREFS[0])
 
-/* Currencies with two decimal places (money is stored in minor units of 1/100). */
-static const char *const CURRENCIES[] = {"INR", "USD", "EUR", "GBP", "AUD", "CAD", "SGD", "AED", "CHF", "ZAR", "NZD", "CNY", "SEK", "NOK", "DKK", "PLN", "MXN", "BRL", "HKD", "THB"};
+/* Every ISO 4217 currency in general use with two or no decimal places. Money is stored in 1/100 units, so currencies with
+   three decimal places (BHD, IQD, JOD, KWD, LYD, OMR, TND) cannot be kept exactly and are left out on purpose. */
+static const char CURRENCIES[] = "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IRR ISK JMD JPY KES KGS KHR KMF KPW KRW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG";
+static const char NO_DECIMALS[] = " BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF ";
+
+static int currency_known(const char *v) {
+    if (strlen(v) != 3) return 0;
+    for (const char *p = CURRENCIES; *p; p += p[3] ? 4 : 3)
+        if (!memcmp(p, v, 3)) return 1;
+    return 0;
+}
+int currency_whole(const char *code) {
+    char k[8];
+    snprintf(k, sizeof k, " %.3s ", code);
+    return strlen(code) == 3 && strstr(NO_DECIMALS, k) != NULL;
+}
+void money_text(char *out, size_t cap, const char *cur, long long v) {
+    if (currency_whole(cur) && v % 100 == 0) snprintf(out, cap, "%s %s%lld", cur, v < 0 ? "-" : "", llabs(v) / 100);
+    else snprintf(out, cap, "%s %s%lld.%02lld", cur, v < 0 ? "-" : "", llabs(v) / 100, llabs(v) % 100);
+}
 
 static int in_list(const char *v, const char *const *list, size_t n) {
     for (size_t i = 0; i < n; i++)
@@ -20,12 +38,12 @@ static int in_list(const char *v, const char *const *list, size_t n) {
 }
 
 static int valid_pref(const char *key, const char *v) {
-    static const char *const langs[] = {"en", "hi"};
+    static const char *const langs[] = {"en", "hi", "es", "fr", "de", "pt", "ar", "zh"};
     static const char *const themes[] = {"dark", "light", "auto"};
     static const char *const orders[] = {"auto", "dmy", "mdy"};
     static const char *const flags[] = {"0", "1"};
-    if (!strcmp(key, "currency")) return in_list(v, CURRENCIES, sizeof CURRENCIES / sizeof *CURRENCIES);
-    if (!strcmp(key, "language")) return in_list(v, langs, 2);
+    if (!strcmp(key, "currency")) return currency_known(v);
+    if (!strcmp(key, "language")) return in_list(v, langs, sizeof langs / sizeof *langs);
     if (!strcmp(key, "theme")) return in_list(v, themes, 3);
     if (!strcmp(key, "date_order")) return in_list(v, orders, 3);
     if (!strcmp(key, "setup_done")) return in_list(v, flags, 2);
@@ -101,7 +119,9 @@ int prefs_api(const char *path, const char *method, const char *body) {
         snprintf(buf, sizeof buf, "%s\"%s\":\"%s\"", i ? "," : "", PREFS[i].key, val);
         add(buf);
     }
-    add(",\"ocr\":");
+    add(",\"currencies\":\"");
+    add(CURRENCIES);
+    add("\",\"ocr\":");
     add(ocr_available() ? "true}" : "false}");
     return 1;
 }
