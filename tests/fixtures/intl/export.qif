@@ -1,0 +1,28 @@
+!Account
+NChecking
+TBank
+^
+!Type:Bank
+D11/01'26
+T1,000.00
+POpening Balance
+L[Checking]
+^
+D11/ 3'26
+T-1,042.50
+PRent
+MNovember
+^
+D11/25/2026
+T1,900.00
+PEmployer Inc
+LSalary
+^
+D11/26/2026
+T-100.00
+PTo savings
+L[Savings]
+^
+!Type:Cat
+NFood
+^

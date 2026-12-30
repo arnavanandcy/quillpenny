@@ -27,6 +27,7 @@ typedef struct {
 const char *uni_ci_find(const char *h, const char *n);
 uint64_t uni_fnv(uint64_t h, const char *s);
 void uni_normalize_line(char *s);
+int uni_date_ok(int y, int m, int d, char *iso);
 int uni_scan_date(const char *s, int dmy, char *iso);
 int uni_parse_generic(char *text, URow *rows, int cap, UReport *rep);
 int uni_parse_generic_opts(char *text, URow *rows, int cap, UReport *rep, const UOpts *opts);

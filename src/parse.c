@@ -130,7 +130,7 @@ static int uni_digits(const char *s, int maxd, int *v) {
     *v = x;
     return n;
 }
-static int uni_date_ok(int y, int m, int d, char *iso) {
+int uni_date_ok(int y, int m, int d, char *iso) {
     char t[16];
     snprintf(t, sizeof t, "%04d-%02d-%02d", y, m, d);
     if (!valid_date(t)) return 0;

@@ -11,6 +11,7 @@
 #include "sha512.h"
 #include "gpay.h"
 #include "parse.h"
+#include "formats.h"
 #include "ai.h"
 #include "ai_jobs.h"
 #include "store.h"

@@ -774,7 +774,29 @@ static void job_process(sqlite3 *c, long long id) {
     int n = -1, adapter_done = 0;
     uni_load_self_name(c);
     uni_lock();
-    if (uni_is_famx(text)) {
+    int fmt = fmt_detect(text);
+    if (fmt) {
+        char *work = (char *)malloc(tlen + 1), cur[4] = "", want[8];
+        if (work) {
+            UOpts opts = job_date_opts(order);
+            memcpy(work, text, tlen + 1);
+            n = fmt_parse(fmt, work, rows, UNI_MAX_ROWS, &rep, &opts, cur);
+            free(work);
+        }
+        prefs_get("currency", want, sizeof want);
+        if (n > 0 && cur[0] && strcmp(cur, want)) { /* never add another currency to the totals on our own */
+            char m[300];
+            snprintf(m, sizeof m, "This file is in %s but the ledger is in %s. Every row waits for review and no amount is converted.", cur, want);
+            job_warn(c, id, m);
+            for (int i = 0; i < n; i++) {
+                rows[i].auto_ok = 0;
+                if (rows[i].valid) snprintf(rows[i].reason, sizeof rows[i].reason, "The file is in %s, the ledger is in %s", cur, want);
+            }
+        }
+        snprintf(provider, sizeof provider, "%s", fmt_label(fmt));
+        route = "structured bank file";
+        adapter_done = 1;
+    } else if (uni_is_famx(text)) {
         long long fdep = 0, fwith = 0;
         int cnt = famx_parse(text, &fdep, &fwith);
         if (cnt > 0) {
@@ -825,6 +847,13 @@ static void job_process(sqlite3 *c, long long id) {
         }
     }
     uni_unlock();
+    if (fmt && n <= 0) {
+        free(text);
+        free(rows);
+        if (n == -2) job_fail(c, id, "too_many_rows", "More than 20,000 transactions were detected. Import a shorter date range.");
+        else job_fail(c, id, "no_rows", "The file was recognised, but it contains no booked transactions. Nothing was saved.");
+        return;
+    }
     if (!adapter_done) {
         char *work = (char *)malloc(tlen + 1); /* the parser splits its input into lines in place */
         if (!work) {
@@ -837,7 +866,6 @@ static void job_process(sqlite3 *c, long long id) {
         UOpts opts = job_date_opts(order);
         n = uni_parse_generic_opts(work, rows, UNI_MAX_ROWS, &rep, &opts);
         free(work);
-        if (n > 0 && rep.date_ambiguous) job_warn(c, id, rep.dmy ? "Every date in this file fits both day/month and month/day. They were read as day/month. If that is wrong, undo this import, choose Month/day and import the file again." : "Every date in this file fits both day/month and month/day. They were read as month/day. If that is wrong, undo this import, choose Day/month and import the file again.");
         if (n > 0 && rep.yearless) job_warn(c, id, "The rows have no year. It was taken from the dates in the statement header; check the first and last rows.");
         if (n == -2) {
             free(text);
@@ -848,6 +876,7 @@ static void job_process(sqlite3 *c, long long id) {
         if (n > 0) { uni_assign_identity(rows, n, "generic"); }
         pages_total = rep.pages > pages_total ? rep.pages : pages_total;
     }
+    if (n > 0 && rep.date_ambiguous) job_warn(c, id, rep.dmy ? "Every date in this file fits both day/month and month/day. They were read as day/month. If that is wrong, undo this import, choose Month/day and import the file again." : "Every date in this file fits both day/month and month/day. They were read as month/day. If that is wrong, undo this import, choose Day/month and import the file again.");
     int valid_rows = 0;
     for (int i = 0; i < n; i++)
         if (rows[i].valid) valid_rows++;
