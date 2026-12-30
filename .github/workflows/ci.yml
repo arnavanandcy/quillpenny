@@ -10,8 +10,8 @@ env:
     tests/test_v62_budget_refresh.py tests/test_v76_bulk.py tests/test_v77_context.py tests/test_v78_famx.py
     tests/test_v79_jobs.py tests/test_v79_scale.py tests/test_concurrency.py tests/test_v7_ai_mock.py
     tests/test_v791_lifecycle.py tests/test_ai_settings.py tests/test_ai_compat.py tests/test_ai_launcher.py
-    tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/fuzz_http.py
-  PDF_TESTS: tests/test_v74_pdf_endpoint.py tests/test_v75_pdf_import.py
+    tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_portability.py tests/test_ask.py tests/test_redact.py tests/test_sha512.py tests/test_migration.py tests/test_version.py tests/fuzz_http.py
+  PDF_TESTS: tests/test_v74_pdf_endpoint.py tests/test_v75_pdf_import.py tests/test_ocr.py
 
 jobs:
   linux:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab
+        run: sudo apt-get update && sudo apt-get install -y gcc make libsqlite3-dev poppler-utils python3-reportlab python3-pil tesseract-ocr
       - name: Build
         run: make
       - name: Python tests
@@ -73,7 +73,7 @@ jobs:
         run: |
           for t in tests/check_windows_bridge.py tests/smoke_test.py tests/test_edit_and_batch.py tests/test_manual_csv_consistency.py \
                    tests/test_v62_budget_refresh.py tests/test_v76_bulk.py tests/test_v78_famx.py \
-                   tests/test_concurrency.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_sha512.py tests/test_migration.py tests/test_version.py; do
+                   tests/test_concurrency.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_portability.py tests/test_ask.py tests/test_redact.py tests/test_sha512.py tests/test_migration.py tests/test_version.py; do
             echo "== $t"; python "$t" || exit 1
           done
 
@@ -114,7 +114,7 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
         run: |
           for t in tests/smoke_test.py tests/test_edit_and_batch.py tests/test_v76_bulk.py tests/test_v78_famx.py \
-                   tests/test_v79_jobs.py tests/test_v7_ai_mock.py tests/test_concurrency.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py \
+                   tests/test_v79_jobs.py tests/test_v7_ai_mock.py tests/test_concurrency.py tests/test_security.py tests/test_prefs.py tests/test_intl_parsing.py tests/test_formats.py tests/test_portability.py tests/test_ask.py tests/test_redact.py \
                    tests/test_migration.py tests/fuzz_http.py; do
             echo "== $t"; python3 "$t" || exit 1
           done

@@ -294,7 +294,10 @@ void uni_localize_numbers(char *text) {
         if (!uni_dig(*p) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '.' || p[-1] == ','))) continue;
         int n = uni_comma_amount(p);
         if (n) comma++;
-        else if ((n = uni_point_amount(p))) point++;
+        else {
+            n = uni_point_amount(p);
+            point += n > 0;
+        }
         if (n) p += n - 1;
     }
     if (!comma || comma <= point) return;

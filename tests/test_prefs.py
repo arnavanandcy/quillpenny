@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
  p,t=start(db)
  try:
   s,j=req(t,'GET','/api/prefs')
+  assert j.pop('ocr') in (True,False)
   assert s==200 and j=={'currency':'INR','locale':'en-IN','language':'en','theme':'dark','date_order':'auto','setup_done':'0'},j
   req(t,'POST','/api/profile',{'nickname':'Asha'})
   s,j=req(t,'POST','/api/prefs',{'currency':'USD','locale':'en-US','date_order':'mdy','theme':'light'})

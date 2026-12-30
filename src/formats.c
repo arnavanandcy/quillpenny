@@ -259,7 +259,8 @@ static int qif_date(const char *s, int dmy, char iso[11], int *a, int *b) {
             if (++len[k] > 4) return 0;
             v[k] = v[k] * 10 + (*s - '0');
         } else if (*s == '/' || *s == '-' || *s == '.' || *s == '\'') {
-            if (!len[k] || ++k > 2) return 0;
+            if (!len[k] || k == 2) return 0;
+            k++;
         } else if (*s != ' ') return 0;
     }
     if (k != 2 || !len[2]) return 0;

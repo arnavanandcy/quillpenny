@@ -100,7 +100,7 @@ static char *uni_read_file(const char *path, size_t max, size_t *len) {
     *len = n;
     return buf;
 }
-static int uni_run_pdftotext(const char *in, const char *out, char *err, size_t cap) {
+int uni_run_pdftotext(const char *in, const char *out, char *err, size_t cap) {
     err[0] = 0;
 #ifdef _WIN32
     char exe[1400], args[3500];
@@ -641,6 +641,17 @@ static void uni_result_json(char *out, size_t cap, const UCommit *r, const URepo
              r->batch_id, r->detected, r->imported, r->held, r->duplicates, r->invalid, provider, route, rep ? rep->status : "", notes, rep ? rep->pages : 0, rep ? rep->sum_credit : 0, rep ? rep->sum_debit : 0, categorized);
 }
 
+typedef struct {
+    sqlite3 *c;
+    long long id;
+} OcrCtx;
+static int ocr_progress(void *p, int page) {
+    OcrCtx *x = (OcrCtx *)p;
+    char m[120];
+    snprintf(m, sizeof m, "This PDF is a scan. Reading page %d with OCR…", page);
+    job_set(x->c, x->id, "extracting", "ocr", m);
+    return job_cancelled(x->c, x->id);
+}
 /* The choice made for this import wins, then the saved preference, then detection (US locale: month first when undecided). */
 static UOpts job_date_opts(const char *order) {
     char pref[16], locale[24];
@@ -683,6 +694,7 @@ static void job_process(sqlite3 *c, long long id) {
     snprintf(txt, sizeof txt, "%s/job_%lld.txt", dir, id);
     char *text = NULL;
     size_t tlen = 0;
+    int used_ocr = 0;
     URow *rows = NULL;
 
     /* 1. extraction */
@@ -740,8 +752,25 @@ static void job_process(sqlite3 *c, long long id) {
             if (!isspace((unsigned char)text[i]) && text[i] != '\f') nonspace++;
         if (nonspace < 25) {
             free(text);
-            job_fail(c, id, "no_text", "No selectable text was found. The PDF may be scanned, encrypted or image-only; OCR is not bundled. Export a text PDF or CSV.");
-            return;
+            text = NULL;
+            if (!strcmp(file_type, "pdf") && ocr_available()) {
+                char work[1300];
+                int pages = 0;
+                OcrCtx ctx = {c, id};
+                snprintf(work, sizeof work, "%s/job_%lld_ocr", dir, id);
+                text = ocr_pdf(pdf, work, &pages, ocr_progress, &ctx);
+                if (job_cancelled(c, id)) {
+                    free(text);
+                    job_finish_cancelled(c, id);
+                    return;
+                }
+            }
+            if (!text) {
+                job_fail(c, id, "no_text", ocr_available() ? "No readable text was found, even with OCR. Export a text PDF or CSV from your bank." : "No selectable text was found. The PDF may be a scan. Install Tesseract to read scans (see README), or export a text PDF or CSV.");
+                return;
+            }
+            tlen = strlen(text);
+            used_ocr = 1;
         }
     }
     int pages_total = 1;
@@ -877,6 +906,14 @@ static void job_process(sqlite3 *c, long long id) {
         pages_total = rep.pages > pages_total ? rep.pages : pages_total;
     }
     if (n > 0 && rep.date_ambiguous) job_warn(c, id, rep.dmy ? "Every date in this file fits both day/month and month/day. They were read as day/month. If that is wrong, undo this import, choose Month/day and import the file again." : "Every date in this file fits both day/month and month/day. They were read as month/day. If that is wrong, undo this import, choose Day/month and import the file again.");
+    if (used_ocr) {
+        job_warn(c, id, "This scan was read with OCR, which can mistake one digit for another. Every row waits for your review.");
+        for (int i = 0; i < n; i++) {
+            rows[i].auto_ok = 0;
+            if (rows[i].valid) snprintf(rows[i].reason, sizeof rows[i].reason, rows[i].chain_ok ? "Read with OCR; the running balance agrees" : "Read with OCR: compare with the statement");
+        }
+        route = "OCR";
+    }
     int valid_rows = 0;
     for (int i = 0; i < n; i++)
         if (rows[i].valid) valid_rows++;

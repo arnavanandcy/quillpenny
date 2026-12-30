@@ -1,10 +1,10 @@
 /* HTTP server: request parsing, security checks, worker pool */
 #include "app.h"
 
-#define MAX_REQ (12 * 1024 * 1024)
-#define MAX_BODY (MAX_REQ - 4096)
-#define POOL_THREADS 8 /* requests served at the same time */
-#define QUEUE_CAP 64   /* accepted connections waiting for a free thread */
+#define MAX_HEAD (64 * 1024)
+#define MAX_BODY (12L * 1024 * 1024) /* /api/restore accepts RESTORE_MAX */
+#define POOL_THREADS 8               /* requests served at the same time */
+#define QUEUE_CAP 64                 /* accepted connections waiting for a free thread */
 #define SOCKET_TIMEOUT_S 30
 
 static void sendres(int fd, int status, const char *type, const char *data, size_t len) {
@@ -52,12 +52,12 @@ static int token_ok(const char *v) {
     return diff == 0 && (v[n] == 0 || v[n] == '\r' || v[n] == '\n' || v[n] == ' ' || v[n] == '\t');
 }
 static void handle(int fd) {
-    char *req = malloc(MAX_REQ + 1);
+    char *req = malloc(MAX_HEAD + 1);
     if (!req) return;
     size_t used = 0;
     int n;
     char *end = NULL;
-    while (used < MAX_REQ && (n = recv(fd, req + used, (int)(MAX_REQ - used), 0)) > 0) {
+    while (used < MAX_HEAD && (n = recv(fd, req + used, (int)(MAX_HEAD - used), 0)) > 0) {
         used += n;
         req[used] = 0;
         end = strstr(req, "\r\n\r\n");
@@ -71,14 +71,25 @@ static void handle(int fd) {
     size_t headerlen = (size_t)(end + 4 - req);
     char method[12] = {0}, path[512] = {0};
     sscanf(req, "%11s %511s", method, path);
-    char *cl = strstr(req, "Content-Length:");
-    long length = cl ? atol(cl + 15) : 0;
-    if (length < 0 || length > MAX_BODY) {
+    const char *cl = header_value(req, end, "Content-Length");
+    long length = cl ? atol(cl) : 0;
+    if (length < 0 || length > (!strcmp(path, "/api/restore") ? RESTORE_MAX : MAX_BODY)) {
         sendres(fd, 413, "text/plain", "Request too large", 17);
         free(req);
         return;
     }
-    while (used < headerlen + (size_t)length && (n = recv(fd, req + used, (int)(MAX_REQ - used), 0)) > 0) used += n;
+    size_t total = headerlen + (size_t)length;
+    if (total > MAX_HEAD) { /* grow to the exact size of this request */
+        char *grown = realloc(req, total + 1);
+        if (!grown) {
+            sendres(fd, 413, "text/plain", "Request too large", 17);
+            free(req);
+            return;
+        }
+        req = grown;
+        end = req + headerlen - 4;
+    }
+    while (used < total && (n = recv(fd, req + used, (int)(total - used), 0)) > 0) used += n;
     req[used] = 0;
     if (used < headerlen + (size_t)length) {
         sendres(fd, 400, "text/plain", "Incomplete request", 18);
@@ -131,8 +142,11 @@ static void handle(int fd) {
             free(req);
             return;
         }
-        api(path, method, body);
-        sendres(fd, 200, "application/json", response, strlen(response));
+        sb_free(&resp_blob);
+        api(path, method, body, (size_t)length);
+        if (resp_blob.p) sendres(fd, 200, resp_type, resp_blob.p, resp_blob.n);
+        else sendres(fd, 200, "application/json", response, strlen(response));
+        sb_free(&resp_blob);
     } else {
         const char *filename = !strcmp(path, "/") ? "index.html" : path + 1;
         if (strstr(filename, "..") || strchr(filename, '\\')) {
@@ -172,9 +186,11 @@ static void handle(int fd) {
                 free(req);
                 return;
             }
-            const char *mime = strstr(filename, ".css")  ? "text/css"
-                               : strstr(filename, ".js") ? "application/javascript"
-                                                         : "text/html; charset=utf-8";
+            const char *mime = strstr(filename, ".css")    ? "text/css"
+                               : strstr(filename, ".json") ? "application/json"
+                               : strstr(filename, ".js")   ? "application/javascript"
+                               : strstr(filename, ".csv")  ? "text/csv; charset=utf-8"
+                                                           : "text/html; charset=utf-8";
             sendres(fd, 200, mime, content, size);
             free(content);
         }

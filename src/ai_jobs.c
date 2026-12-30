@@ -117,12 +117,14 @@ void ai_report_async(void) {
         error("Record or import transactions before generating a report.");
         return;
     }
-    char prompt[12000];
-    int pos = snprintf(prompt, sizeof prompt, "Write a concise personal financial summary in plain English using only verified INR amounts. Income INR %lld.%02lld, expenses INR %lld.%02lld, refunds INR %lld.%02lld, net INR %lld.%02lld. Do not invent amounts or transactions. /no_think Answer directly without reasoning text. Top spending categories: ", income / 100, llabs(income % 100), expenses / 100, llabs(expenses % 100), refunds / 100, llabs(refunds % 100), (income - expenses + refunds) / 100, llabs((income - expenses + refunds) % 100));
+    char prompt[12000], cur[16];
+    prefs_get("currency", cur, sizeof cur);
+    long long net = income - expenses + refunds;
+    int pos = snprintf(prompt, sizeof prompt, "Write a concise personal financial summary in plain English using only these verified %s amounts. Income %s %lld.%02lld, expenses %s %lld.%02lld, refunds %s %lld.%02lld, net %s %s%lld.%02lld. Do not invent amounts or transactions. /no_think Answer directly without reasoning text. Top spending categories: ", cur, cur, income / 100, income % 100, cur, expenses / 100, expenses % 100, cur, refunds / 100, refunds % 100, cur, net < 0 ? "-" : "", llabs(net) / 100, llabs(net) % 100);
     if (sqlite3_prepare_v2(db, "SELECT category,SUM(amount_minor) FROM transactions WHERE type='expense' GROUP BY category ORDER BY SUM(amount_minor) DESC LIMIT 12", -1, &q, 0) == SQLITE_OK) {
         while (sqlite3_step(q) == SQLITE_ROW && pos < (int)sizeof(prompt) - 250) {
             long long a = sqlite3_column_int64(q, 1);
-            pos += snprintf(prompt + pos, sizeof(prompt) - pos, "%s INR %lld.%02lld; ", sqlite3_column_text(q, 0), a / 100, llabs(a % 100));
+            pos += snprintf(prompt + pos, sizeof(prompt) - pos, "%s %s %lld.%02lld; ", sqlite3_column_text(q, 0), cur, a / 100, llabs(a % 100));
         }
         sqlite3_finalize(q);
     }
@@ -148,7 +150,7 @@ void ai_extract_async(const char *body) {
         return;
     }
     char prompt[47000];
-    snprintf(prompt, sizeof prompt, "Extract transactions ONLY from this SHORT financial statement excerpt. Preserve the exact amounts, dates, and direction. Return ONLY a JSON array of objects with keys date (YYYY-MM-DD), description, type (expense or income), amount (positive decimal string INR), category (Food,Travel,Shopping,Bills,Entertainment,Education,Health,Other). Do not invent transactions. Ignore opening/closing balances and headings. If uncertain, omit the record. No Markdown. Statement text:\n%s", text);
+    snprintf(prompt, sizeof prompt, "Extract transactions ONLY from this SHORT financial statement excerpt. Preserve the exact amounts, dates, and direction. Return ONLY a JSON array of objects with keys date (YYYY-MM-DD), description, type (expense or income), amount (positive decimal string), category (Food,Travel,Shopping,Bills,Entertainment,Education,Health,Other). Do not invent transactions. Ignore opening/closing balances and headings. If uncertain, omit the record. No Markdown. Statement text:\n%s", text);
     char escaped[94000];
     esc(prompt, escaped, sizeof escaped);
     char payload[100000];

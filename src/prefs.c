@@ -101,6 +101,7 @@ int prefs_api(const char *path, const char *method, const char *body) {
         snprintf(buf, sizeof buf, "%s\"%s\":\"%s\"", i ? "," : "", PREFS[i].key, val);
         add(buf);
     }
-    add("}");
+    add(",\"ocr\":");
+    add(ocr_available() ? "true}" : "false}");
     return 1;
 }
