@@ -9,7 +9,7 @@ sha256sum -c SHA256SUMS --ignore-missing        # Linux
 shasum -a 256 -c SHA256SUMS --ignore-missing    # macOS
 ```
 
-On Windows PowerShell: `Get-FileHash .\quillpenny-1.0.0-windows-x86_64.zip -Algorithm SHA256` and compare the value with the file. Releases also carry a build-provenance attestation you can check with `gh attestation verify <file> --repo <owner>/<repo>`.
+On Windows PowerShell: `Get-FileHash .\quillpenny-1.1.0-windows-x86_64.zip -Algorithm SHA256` and compare the value with the file. Releases also carry a build-provenance attestation you can check with `gh attestation verify <file> --repo <owner>/<repo>`.
 
 ## Upgrade
 
@@ -21,6 +21,10 @@ On Windows PowerShell: `Get-FileHash .\quillpenny-1.0.0-windows-x86_64.zip -Algo
 Never run an older release on a database that a newer one has upgraded: the older program refuses to open it, on purpose, and leaves the file untouched. To go back, restore the copy from step 2.
 
 ## Notes per release
+
+### 1.1.0
+- Nothing to do: your ledger opens as it is, in rupees, in English and with the dark theme. Change these in Settings.
+- From this version you can move to another computer with **Settings → Back up now** and **Restore a backup**.
 
 ### 1.0.0
 - The app was renamed from "Ledger AI" to Quillpenny. Your data file keeps its name (`data/ledger.db`) and needs no change.
