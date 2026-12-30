@@ -81,6 +81,7 @@ Nothing, by default. The AI server is the local model on `127.0.0.1`. If you cha
 - One currency for the whole ledger. Amounts are not converted, and the seven currencies with three decimal places (such as KWD) are not supported.
 - Statements that print the date only on the first payment of a day are not read reliably; use a CSV or OFX export instead.
 - Backups are not encrypted.
+- The translations have not been reviewed by native speakers yet; corrections are welcome (see [docs/TRANSLATING.md](docs/TRANSLATING.md)).
 - Transfers between your own accounts are recorded by direction (income or expense) until you edit their type.
 - The automated tests run on Windows, Linux and macOS, but with a stand-in for the AI model. Real models are checked by hand.
 - Overlapping statements without reference numbers can import the same row twice.
